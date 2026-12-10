@@ -164,7 +164,7 @@ jobs:
             --added "${{ steps.check_changes.outputs.added }}" \
             --cadence daily \
             --output /tmp/pr-body.md
-          cat /tmp/curate/target.report.json >> /tmp/pr-body.md
+          cat /tmp/curate/selected.json.report.json >> /tmp/pr-body.md
 
       - name: Create Pull Request
         id: create_pr
