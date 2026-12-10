@@ -37,6 +37,9 @@ env:
   R2_CONCURRENCY: '4'
   R2_MAX_IMAGE_BYTES: '10485760'
   R2_MAX_RETRIES: '3'
+  # Origin img1.aiart.pics rejects GitHub-hosted runner IPs (TLS alert 40).
+  # Fetch source images through a token-gated reverse proxy on a reachable host.
+  R2_SOURCE_PROXY: https://api.aiartspell.art/__imgsrc__
 
 jobs:
   curate:
@@ -102,6 +105,7 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_SOURCE_PROXY_TOKEN: ${{ secrets.R2_SOURCE_PROXY_TOKEN }}
         run: |
           node scripts/curate-until-target.mjs \
             --input /tmp/curate/pool.json \

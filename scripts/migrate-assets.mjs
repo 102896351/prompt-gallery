@@ -200,19 +200,27 @@ async function downloadWithFetch(url, target) {
 
 async function download(url, target) {
   const source = new URL(url);
+  const proxyBase = (process.env.R2_SOURCE_PROXY || '').replace(/\/$/, '');
+  const proxyToken = process.env.R2_SOURCE_PROXY_TOKEN || '';
   const urls = [];
-  if (source.hostname === SOURCE_HOST) {
-    const httpUrl = new URL(source);
-    httpUrl.protocol = 'http:';
-    urls.push(httpUrl);
+  if (source.hostname === SOURCE_HOST && proxyBase) {
+    // GitHub-hosted runner IPs are rejected by the origin (TLS alert 40).
+    // Route image fetches through a token-gated reverse proxy on a reachable host.
+    const proxyUrl = new URL(`${proxyBase}${source.pathname}`);
+    if (proxyToken) proxyUrl.searchParams.set('t', proxyToken);
+    urls.push(proxyUrl);
+  } else {
+    if (source.hostname === SOURCE_HOST) {
+      const httpUrl = new URL(source);
+      httpUrl.protocol = 'http:';
+      urls.push(httpUrl);
+    }
+    urls.push(source);
   }
-  urls.push(source);
   let lastError;
   for (const candidateUrl of urls) {
-    // Try Node fetch first, then curl. GitHub-hosted runners can fail the TLS
-    // handshake against the image host with Node's bundled OpenSSL
-    // (EPROTO / "sslv3 alert handshake failure"); curl --tlsv1.2 --ipv4
-    // negotiates successfully in that environment.
+    // Try Node fetch first, then curl. curl --tlsv1.2 --ipv4 is a fallback for
+    // environments where Node's bundled OpenSSL fails the TLS handshake.
     for (const method of ['fetch', 'curl']) {
       try {
         if (method === 'curl') {
