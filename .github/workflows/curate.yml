@@ -103,6 +103,23 @@ jobs:
             --limit "$POOL_LIMIT"
           echo "Selected refill pool of $(node -e "console.log(require('/tmp/curate/pool.json').length)") candidates"
 
+      - name: Diagnose R2 (temporary)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          echo "=== env ==="
+          echo "acct_prefix=${R2_ACCOUNT_ID:0:8} len=${#R2_ACCOUNT_ID}"
+          echo "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-NONE}"
+          echo "HTTPS_PROXY=${HTTPS_PROXY:-NONE} HTTP_PROXY=${HTTP_PROXY:-NONE}"
+          echo "=== curl R2 (TLS probe) ==="
+          curl -s -o /dev/null -w 'curl r2 http=%{http_code}\n' --max-time 20 "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com/aiartspell?list-type=2&max-keys=1" || echo "curl r2 FAILED"
+          echo "=== node TLS ciphers ==="
+          node -e "console.log('node',process.version);console.log('NODE_OPTIONS',process.env.NODE_OPTIONS||'none')"
+          echo "DIAG-DONE"
+          exit 1
+
       - name: Migrate until target is reached
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
