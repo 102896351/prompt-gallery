@@ -109,28 +109,30 @@ jobs:
         run: |
           echo "=== env check ==="
           echo "proxy=${R2_SOURCE_PROXY:-EMPTY} token=${R2_SOURCE_PROXY_TOKEN:+SET} r2acct=${R2_ACCOUNT_ID:+SET}"
-          cat > /tmp/curate/diag-r2.mjs <<'NODE'
-          import { S3Client, HeadBucketCommand, PutObjectCommand } from '@aws-sdk/client-s3';
-          const c = new S3Client({
-            region: 'auto',
-            endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-            forcePathStyle: true,
-            credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY },
-          });
-          try {
-            await c.send(new HeadBucketCommand({ Bucket: 'aiartspell' }));
-            console.log('R2 HEAD OK');
-          } catch (e) {
-            console.log('R2 HEAD ERR', e.name, e.$metadata && e.$metadata.httpStatusCode, String(e.message).slice(0, 160));
-          }
-          try {
-            await c.send(new PutObjectCommand({ Bucket: 'aiartspell', Key: '_diag/probe.txt', Body: 'probe', ContentType: 'text/plain' }));
-            console.log('R2 PUT OK');
-          } catch (e) {
-            console.log('R2 PUT ERR', e.name, e.$metadata && e.$metadata.httpStatusCode, String(e.message).slice(0, 160));
-          }
+          cat > diag-r2.cjs <<'NODE'
+          const { S3Client, HeadBucketCommand, PutObjectCommand } = require('@aws-sdk/client-s3');
+          (async () => {
+            const c = new S3Client({
+              region: 'auto',
+              endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+              forcePathStyle: true,
+              credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY },
+            });
+            try {
+              await c.send(new HeadBucketCommand({ Bucket: 'aiartspell' }));
+              console.log('R2 HEAD OK');
+            } catch (e) {
+              console.log('R2 HEAD ERR', e.name, e.$metadata && e.$metadata.httpStatusCode, String(e.message).slice(0, 160));
+            }
+            try {
+              await c.send(new PutObjectCommand({ Bucket: 'aiartspell', Key: '_diag/probe.txt', Body: 'probe', ContentType: 'text/plain' }));
+              console.log('R2 PUT OK');
+            } catch (e) {
+              console.log('R2 PUT ERR', e.name, e.$metadata && e.$metadata.httpStatusCode, String(e.message).slice(0, 160));
+            }
+          })();
           NODE
-          node /tmp/curate/diag-r2.mjs
+          node diag-r2.cjs
           echo "=== single-candidate REAL migrate (no dry-run) ==="
           node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('/tmp/curate/pool.json','utf8'));const a=Array.isArray(p)?p:p.candidates;fs.writeFileSync('/tmp/curate/diag.json',JSON.stringify({candidates:[a[0]]}))"
           node scripts/migrate-assets.mjs --input /tmp/curate/diag.json --output /tmp/curate/diag_out.json --report /tmp/curate/diag_report.json 2>&1 | tail -12
