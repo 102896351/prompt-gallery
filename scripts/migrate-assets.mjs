@@ -209,11 +209,20 @@ async function download(url, target) {
   urls.push(source);
   let lastError;
   for (const candidateUrl of urls) {
-    try {
-      return await retry(() => downloadWithFetch(candidateUrl, target), `download ${candidateUrl}`);
-    } catch (error) {
-      lastError = error;
-      console.warn(`[r2] source download failed for ${candidateUrl}: ${error?.message || error}`);
+    // Try Node fetch first, then curl. GitHub-hosted runners can fail the TLS
+    // handshake against the image host with Node's bundled OpenSSL
+    // (EPROTO / "sslv3 alert handshake failure"); curl --tlsv1.2 --ipv4
+    // negotiates successfully in that environment.
+    for (const method of ['fetch', 'curl']) {
+      try {
+        if (method === 'curl') {
+          return await retry(() => downloadWithCurl(candidateUrl.toString(), target), `curl download ${candidateUrl}`);
+        }
+        return await retry(() => downloadWithFetch(candidateUrl, target), `download ${candidateUrl}`);
+      } catch (error) {
+        lastError = error;
+        console.warn(`[r2] ${method} source download failed for ${candidateUrl}: ${error?.message || error}`);
+      }
     }
   }
   throw lastError;
