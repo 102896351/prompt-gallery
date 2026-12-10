@@ -195,6 +195,20 @@ jobs:
             -d '{"merge_method":"squash"}' \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/merge"
 
+      - name: Trigger deployment
+        if: steps.create_pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Commits made with GITHUB_TOKEN do not trigger other workflows,
+          # so the squash merge above never starts deploy.yml. Fire it explicitly.
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            -d '{"ref":"main"}' \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yml/dispatches"
+
       - name: Upload curation report
         if: always()
         uses: actions/upload-artifact@v4
