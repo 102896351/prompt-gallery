@@ -43,7 +43,10 @@ env:
 
 jobs:
   curate:
-    runs-on: ubuntu-latest
+    # GitHub-hosted runner IPs are rejected by both img1.aiart.pics and the
+    # Cloudflare R2 S3 endpoint (TLS alert 40). Run on our own server, which
+    # can reach both. Labels match the self-hosted runner "tencent-seoul-01".
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 60
     steps:
       - name: Checkout repository
