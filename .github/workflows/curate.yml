@@ -108,16 +108,32 @@ jobs:
           R2_SOURCE_PROXY_TOKEN: ${{ secrets.R2_SOURCE_PROXY_TOKEN }}
         run: |
           echo "=== env check ==="
-          echo "proxy=${R2_SOURCE_PROXY:-EMPTY} token=${R2_SOURCE_PROXY_TOKEN:+SET}"
-          echo "=== fetch source directly (origin) ==="
-          node -e "fetch('https://img1.aiart.pics/images/prompts/20251205/join-the-new-ai-luvers-community-worlds-first-largest-ai-prompt-share-platform-1.jpg').then(r=>console.log('ORIGIN FETCH',r.status)).catch(e=>console.log('ORIGIN FETCH ERR',e.message,e.cause&&e.cause.code))"
-          echo "=== fetch via proxy ==="
-          node -e "fetch('https://api.aiartspell.art/__imgsrc__/images/prompts/20251205/join-the-new-ai-luvers-community-worlds-first-largest-ai-prompt-share-platform-1.jpg?t='+process.env.R2_SOURCE_PROXY_TOKEN).then(r=>console.log('PROXY FETCH',r.status,r.headers.get('content-type'))).catch(e=>console.log('PROXY FETCH ERR',e.message,e.cause&&e.cause.code))"
-          echo "=== R2 HeadBucket ==="
-          node -e "const{S3Client,HeadBucketCommand}=require('@aws-sdk/client-s3');const c=new S3Client({region:'auto',endpoint:'https://'+process.env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',forcePathStyle:true,credentials:{accessKeyId:process.env.R2_ACCESS_KEY_ID,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY}});c.send(new HeadBucketCommand({Bucket:'aiartspell'})).then(()=>console.log('R2 OK')).catch(e=>console.log('R2 ERR',e.name,e.$metadata&&e.$metadata.httpStatusCode,e.message&&e.message.slice(0,120)))"
-          echo "=== single-candidate dry-run via proxy ==="
+          echo "proxy=${R2_SOURCE_PROXY:-EMPTY} token=${R2_SOURCE_PROXY_TOKEN:+SET} r2acct=${R2_ACCOUNT_ID:+SET}"
+          cat > /tmp/curate/diag-r2.mjs <<'NODE'
+          import { S3Client, HeadBucketCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+          const c = new S3Client({
+            region: 'auto',
+            endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+            forcePathStyle: true,
+            credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY },
+          });
+          try {
+            await c.send(new HeadBucketCommand({ Bucket: 'aiartspell' }));
+            console.log('R2 HEAD OK');
+          } catch (e) {
+            console.log('R2 HEAD ERR', e.name, e.$metadata && e.$metadata.httpStatusCode, String(e.message).slice(0, 160));
+          }
+          try {
+            await c.send(new PutObjectCommand({ Bucket: 'aiartspell', Key: '_diag/probe.txt', Body: 'probe', ContentType: 'text/plain' }));
+            console.log('R2 PUT OK');
+          } catch (e) {
+            console.log('R2 PUT ERR', e.name, e.$metadata && e.$metadata.httpStatusCode, String(e.message).slice(0, 160));
+          }
+          NODE
+          node /tmp/curate/diag-r2.mjs
+          echo "=== single-candidate REAL migrate (no dry-run) ==="
           node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('/tmp/curate/pool.json','utf8'));const a=Array.isArray(p)?p:p.candidates;fs.writeFileSync('/tmp/curate/diag.json',JSON.stringify({candidates:[a[0]]}))"
-          R2_SOURCE_PROXY_TOKEN="${{ secrets.R2_SOURCE_PROXY_TOKEN }}" node scripts/migrate-assets.mjs --input /tmp/curate/diag.json --output /tmp/curate/diag_out.json --dry-run 2>&1 | tail -8
+          node scripts/migrate-assets.mjs --input /tmp/curate/diag.json --output /tmp/curate/diag_out.json --report /tmp/curate/diag_report.json 2>&1 | tail -12
           echo "=== DIAG COMPLETE, forcing stop ==="
           exit 1
 
