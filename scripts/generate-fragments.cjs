@@ -112,7 +112,18 @@ function deriveTitleEn(candidate, mappedTitle) {
   if (mappedTitle && !hasCJK(mappedTitle) && !mappedTitle.includes('纳米香蕉')) return mappedTitle;
   if (candidate.titleEn && !hasCJK(candidate.titleEn) && !candidate.titleEn.includes('纳米香蕉')) return candidate.titleEn;
   if (candidate.title && !hasCJK(candidate.title) && /^[\\x20-\\x7e]+$/.test(candidate.title)) return candidate.title;
-  return titleFromSlug(candidate.slug);
+  const fromSlug = titleFromSlug(candidate.slug);
+  // Some community slugs contain CJK (e.g. 版画进化-からくり忍者-朧). The
+  // site's titleEn must be ASCII-only, so drop CJK segments and use the
+  // remaining ASCII words; if nothing readable remains, use a generic label.
+  if (hasCJK(fromSlug)) {
+    const asciiWords = (candidate.slug || '')
+      .split('-')
+      .filter((w) => w && !hasCJK(w) && /^[a-z0-9]+$/i.test(w));
+    const cleaned = titleFromSlug(asciiWords.join('-'));
+    return cleaned && !hasCJK(cleaned) ? cleaned : 'AI Art Prompt';
+  }
+  return fromSlug;
 }
 
 function esc(s) {
@@ -158,7 +169,7 @@ function main() {
     title: "${esc(c.title)}",
     titleEn: "${esc(deriveTitleEn(c, titleEnMap[slug]))}",
     tagline: "${esc(pickTagline(c.prompt || c.rawBlock || ''))}",
-    taglineEn: "${esc(taglineEnMap[slug] || 'AI image prompt.')}",
+    taglineEn: "${esc(c.taglineEn || taglineEnMap[slug] || 'AI image prompt.')}",
     category: "other",
     engines: [${enginesLiteral}],
     difficulty: 3,
