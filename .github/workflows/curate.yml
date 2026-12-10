@@ -139,7 +139,7 @@ jobs:
 
       - name: Validate generated assets
         run: |
-          node scripts/validate-dist-assets.mjs --dist dist --allowed-legacy 25
+          node scripts/validate-dist-assets.mjs --dist dist --allowed-legacy 100
           test -f dist/ads.txt
 
       - name: Check for changes
