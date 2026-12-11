@@ -13,14 +13,10 @@ const siteBase = Astro.site ?? new URL('https://prompt-gallery.example.com');
 // Hero banner：使用统一的本地横幅背景，避免首页首屏加载多张远程图片
 const bannerImage = `${base}/banner_bg.jpg`;
 
-// 按 dateAdded 倒序排序（最新添加的排前）；同日期内用 quality score 兜底
-const sorted = [...prompts].sort((a, b) => {
-  const dateDiff = (b.dateAdded || '').localeCompare(a.dateAdded || '');
-  if (dateDiff !== 0) return dateDiff;
-  // tiebreaker: 图多、可复用、英文优先
-  const score = (p: Prompt) => (p.images.length >= 2 ? 4 : 0) + (p.reusable ? 3 : 0) + (p.language === 'en' ? 2 : 0) + Math.min(p.difficulty, 5);
-  return score(b) - score(a);
-});
+// 按注入顺序排列：新批量入库的条目追加在数组末尾，反转后最新的排最前。
+// 不再用 dateAdded 排序——该字段只精确到 UTC 日，同一天多批次会全部打平，
+// 导致当天新增被旧条目稀释、首页看不出更新。
+const sorted = [...prompts].reverse();
 // 首页只渲染「最新 48 条」（与英文站一致）。全量交由 /ai-image-prompts/ 分页承载。
 // 原先渲染全部 1,188 条 → HTML 达 2MB、1,252 条内链，稀释权重也拖慢抓取。
 const HOME_LATEST_COUNT = 48;
