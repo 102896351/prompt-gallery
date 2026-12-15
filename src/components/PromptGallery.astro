@@ -78,13 +78,13 @@ const CATS = CAT_SOURCE.map((c) => ({ key: c.key, label: isZh ? c.zh : c.en, kw:
 
 const SORTS = isZh
   ? [
-      { key: 'featured', label: '精选' },
       { key: 'latest', label: '最新' },
+      { key: 'featured', label: '精选' },
       { key: 'hot', label: '最热' },
     ]
   : [
-      { key: 'featured', label: 'Featured' },
       { key: 'latest', label: 'Latest' },
+      { key: 'featured', label: 'Featured' },
       { key: 'hot', label: 'Popular' },
     ];
 
@@ -103,7 +103,8 @@ const ui = {
 };
 
 const PER_PAGE = 60;
-const firstPage = galleryData.slice(0, PER_PAGE);
+// 默认按最新排序：新注入的提示词追加在 prompts 数组末尾，reverse 后首页优先展示
+const firstPage = galleryData.slice().reverse().slice(0, PER_PAGE);
 const totalPages = Math.max(1, Math.ceil(galleryData.length / PER_PAGE));
 
 function countText(a: number, b: number, n: number, label: string, sort: string, p: number, t: number): string {
@@ -185,7 +186,7 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
   const countEl = document.getElementById('gl-count');
   const pager = document.getElementById('gl-pager');
   const params = new URLSearchParams(location.search);
-  let curCat = 'all', curSort = 'featured';
+  let curCat = 'all', curSort = 'latest';
   let page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
 
   function esc(s){ return (s||'').replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
