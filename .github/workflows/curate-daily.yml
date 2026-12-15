@@ -8,8 +8,8 @@ on:
       limit:
         description: 'Minimum successfully published prompts (50-100)'
         required: false
-        default: '50'
-        type: string
+        default: 50
+        type: number
 
 jobs:
   daily:
