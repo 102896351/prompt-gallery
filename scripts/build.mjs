@@ -67,7 +67,23 @@ if (build.status !== 0) {
   );
 }
 
-const post = run('node', [path.join(__dirname, 'generate-sitemap.mjs')]);
+// sitemap 后处理需要把数千个页面的 XML 块同时驻留内存后再一次性 join，
+// 峰值远超 Astro 主构建。CI（self-hosted runner）上 Node 默认堆约 500MB，
+// 在 3700+ 页时会 OOM（"FATAL ERROR: Reached heap limit"）。
+// 单独为该子进程抬高堆上限，避免拖垮整个 build。
+const sitemapEnv = {
+  ...process.env,
+  NODE_OPTIONS: [process.env.NODE_OPTIONS || '', '--max-old-space-size=2048']
+    .join(' ')
+    .trim()
+    .replace(/\s+/g, ' '),
+};
+const post = spawnSync('node', [path.join(__dirname, 'generate-sitemap.mjs')], {
+  cwd: ROOT,
+  stdio: 'inherit',
+  shell: process.platform === 'win32',
+  env: sitemapEnv,
+});
 if (post.status !== 0) {
   console.error('\n[build] sitemap 生成失败。');
   process.exit(post.status ?? 1);

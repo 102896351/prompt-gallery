@@ -113,8 +113,25 @@ function grade(page) {
 const esc = (s) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const blocks = [];
+// 流式写出：不再把所有 <url> 块攒进一个大数组再 join（数千页时峰值内存
+// 过高，CI 默认堆下会 OOM）。改为分批 join 后追加写入，内存占用恒定。
+const sitemapPath = path.join(DIST, 'sitemap-0.xml');
+const XML_HEAD =
+  `<?xml version="1.0" encoding="UTF-8"?>` +
+  `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"` +
+  ` xmlns:xhtml="http://www.w3.org/1999/xhtml"` +
+  ` xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">`;
+fs.writeFileSync(sitemapPath, XML_HEAD, 'utf8');
+
+const BATCH = 250;
+let batch = [];
 let imageCount = 0;
+function flush() {
+  if (batch.length) {
+    fs.appendFileSync(sitemapPath, batch.join(''), 'utf8');
+    batch = [];
+  }
+}
 
 for (const page of submitted) {
   const { priority, changefreq } = grade(page);
@@ -144,18 +161,11 @@ for (const page of submitted) {
     parts.push(`<image:image><image:loc>${esc(page.image)}</image:loc></image:image>`);
   }
 
-  blocks.push(`<url>${parts.join('')}</url>`);
+  batch.push(`<url>${parts.join('')}</url>`);
+  if (batch.length >= BATCH) flush();
 }
-
-const urlset =
-  `<?xml version="1.0" encoding="UTF-8"?>` +
-  `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"` +
-  ` xmlns:xhtml="http://www.w3.org/1999/xhtml"` +
-  ` xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">` +
-  blocks.join('') +
-  `</urlset>`;
-
-fs.writeFileSync(path.join(DIST, 'sitemap-0.xml'), urlset, 'utf8');
+flush();
+fs.appendFileSync(sitemapPath, '</urlset>', 'utf8');
 
 // sitemap-index：lastmod = max(全站最新内容日期, 本次构建日期)
 // 为什么不只用内容日期：全站 prompt 的 datePublished 集中在同一天（2026-09-04），
