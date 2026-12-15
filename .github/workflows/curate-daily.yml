@@ -8,12 +8,12 @@ on:
       limit:
         description: 'Minimum successfully published prompts (50-100)'
         required: false
-        default: 50
-        type: number
+        default: '50'
+        type: string
 
 jobs:
   daily:
     uses: ./.github/workflows/curate.yml
     with:
-      limit: ${{ inputs.limit || 50 }}
+      limit: ${{ inputs.limit || '50' }}
     secrets: inherit
