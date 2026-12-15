@@ -22,6 +22,8 @@ const itemListLd = {
   numberOfItems: galleryCount,
   itemListElement: prompts
     .filter((p) => p.images?.[0]?.src)
+    .slice()
+    .reverse()
     .slice(0, 50)
     .map((p, i) => ({
       '@type': 'ListItem',
