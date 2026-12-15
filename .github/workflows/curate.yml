@@ -6,8 +6,8 @@ on:
       limit:
         description: 'Minimum number of successfully migrated prompts (50-100)'
         required: false
-        default: 50
-        type: number
+        default: '50'
+        type: string
     secrets:
       R2_ACCOUNT_ID:
         required: true
