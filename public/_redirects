@@ -1,0 +1,31 @@
+# 分类页已移除，筛选功能内置到首页画廊。
+# 旧分类/合集/模型页 URL 全部 301 到对应语言首页，保住已收录权重。
+# 语法：Cloudflare Pages _redirects（通配符 * 捕获剩余路径为 :splat）
+# 规则自上而下匹配，第一条命中生效。
+
+# --- 排除：/prompts/ 下混有 public/prompts/ 的图片资源，必须放行 ---
+/prompts/*/*.jpg  200
+/prompts/*/*.jpeg 200
+/prompts/*/*.png  200
+/prompts/*/*.webp 200
+/prompts/*/*.svg  200
+
+# --- 中文站：优先匹配（带 /zh/ 前缀）---
+/zh/ai-image-prompts/*  /zh/  301
+/zh/ai-image-prompts    /zh/  301
+/zh/prompts/*  /zh/  301
+/zh/prompts    /zh/  301
+/zh/collections/*  /zh/  301
+/zh/collections    /zh/  301
+/zh/models/*  /zh/  301
+/zh/models    /zh/  301
+
+# --- 英文站 ---
+/ai-image-prompts/*  /  301
+/ai-image-prompts    /  301
+/prompts/*  /  301
+/prompts    /  301
+/collections/*  /  301
+/collections    /  301
+/models/*  /  301
+/models    /  301

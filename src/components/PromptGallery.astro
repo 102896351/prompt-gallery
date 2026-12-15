@@ -1,0 +1,385 @@
+---
+import { prompts } from '../data/prompts';
+
+interface Props {
+  locale: 'en' | 'zh';
+}
+
+const { locale } = Astro.props;
+const isZh = locale === 'zh';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const prefix = `${base}${isZh ? '/zh' : ''}`;
+
+function thumb(url: string): string {
+  const p = 'https://media.aiartspell.art/';
+  return url && url.indexOf(p) === 0
+    ? p + 'cdn-cgi/image/width=400,format=auto,quality=80/' + url.slice(p.length)
+    : url;
+}
+
+function engineBadge(engines: string[] = []): string {
+  if (engines.includes('nano-banana-pro')) return 'Nano Banana';
+  if (engines.includes('chatgpt-image')) return 'GPT Image';
+  if (engines.includes('midjourney')) return 'Midjourney';
+  if (engines.some((e) => ['sora', 'veo', 'kling'].includes(e))) return 'Seedance';
+  return 'AI Art';
+}
+
+const galleryData = prompts
+  .filter((p) => p.images?.[0]?.src)
+  .map((p) => ({
+    slug: p.slug,
+    title: isZh ? (p.title || p.titleEn || '') : (p.titleEn || p.title || ''),
+    searchText: `${p.title || ''} ${p.titleEn || ''} ${p.tagline || ''}`,
+    img: p.images![0].src,
+    author: p.source?.authorName || '',
+    sourceUrl: p.source?.sourceUrl || '',
+    badge: engineBadge(p.engines),
+    hot: p.difficulty || 1,
+  }));
+
+// 分类的 key 与关键词保持不变，只按语言切换展示标签
+const CAT_SOURCE: { key: string; en: string; zh: string; kw: string[] }[] = [
+  { key: 'all', en: 'All', zh: '全部', kw: [] },
+  { key: '现实', en: 'Realistic', zh: '现实', kw: ['现实', 'realistic', 'real photo', 'photoreal', '写实'] },
+  { key: '插画', en: 'Illustration', zh: '插画', kw: ['插画', 'illustration', 'illustrated', '手绘'] },
+  { key: '漫画', en: 'Comic', zh: '漫画', kw: ['漫画', 'comic', 'manga', 'anime', 'cartoon'] },
+  { key: '3D', en: '3D', zh: '3D', kw: ['3d', '立体', 'isometric', 'diorama', 'render', 'clay'] },
+  { key: '复古', en: 'Retro', zh: '复古', kw: ['复古', 'retro', 'vintage', '80s', '90s', 'old'] },
+  { key: '图案', en: 'Pattern', zh: '图案', kw: ['图案', 'pattern', 'motif', '纹样'] },
+  { key: '抽象', en: 'Abstract', zh: '抽象', kw: ['抽象', 'abstract', 'surreal'] },
+  { key: '人物', en: 'People', zh: '人物', kw: ['人物', 'person', 'people', 'human', 'portrait'] },
+  { key: '头像', en: 'Avatar', zh: '头像', kw: ['头像', 'avatar', 'headshot', 'profile photo'] },
+  { key: '动物', en: 'Animals', zh: '动物', kw: ['动物', 'animal', 'cat', 'dog', 'pet', 'wildlife'] },
+  { key: '产品', en: 'Product', zh: '产品', kw: ['产品', 'product', 'packaging', 'bottle', '包装'] },
+  { key: '交通工具', en: 'Vehicles', zh: '交通工具', kw: ['交通', 'vehicle', 'car', 'bike', 'motorcycle', 'train', 'airplane'] },
+  { key: '风景', en: 'Landscape', zh: '风景', kw: ['风景', 'landscape', 'scenery', '山', '湖', '自然风光'] },
+  { key: '城市', en: 'City', zh: '城市', kw: ['城市', 'city', 'urban', 'street', 'cityscape'] },
+  { key: '室内', en: 'Interior', zh: '室内', kw: ['室内', 'interior', 'room', 'indoor', '家居'] },
+  { key: '自然', en: 'Nature', zh: '自然', kw: ['自然', 'nature', 'forest', 'plant', '花', '树'] },
+  { key: '建筑', en: 'Architecture', zh: '建筑', kw: ['建筑', 'architecture', 'building', 'architectural'] },
+  { key: '太空', en: 'Space', zh: '太空', kw: ['太空', 'space', 'galaxy', 'planet', 'universe', '宇宙'] },
+  { key: '科幻', en: 'Sci-Fi', zh: '科幻', kw: ['科幻', 'sci-fi', 'futuristic', 'cyber'] },
+  { key: '科技', en: 'Tech', zh: '科技', kw: ['科技', 'tech', 'technology', 'gadget', 'digital'] },
+  { key: '神话', en: 'Mythology', zh: '神话', kw: ['神话', 'myth', 'mythology', 'god', 'goddess'] },
+  { key: '国风', en: 'Chinese Style', zh: '国风', kw: ['国风', 'chinese', 'china', 'oriental', 'hanfu', '中式'] },
+  { key: '历史', en: 'History', zh: '历史', kw: ['历史', 'history', 'historical', 'ancient'] },
+  { key: '奇幻', en: 'Fantasy', zh: '奇幻', kw: ['奇幻', 'fantasy', 'magic', 'fairy', 'enchanted'] },
+  { key: '赛博朋克', en: 'Cyberpunk', zh: '赛博朋克', kw: ['赛博', 'cyberpunk', 'neon'] },
+  { key: '可爱', en: 'Cute', zh: '可爱', kw: ['可爱', 'cute', 'kawaii', 'adorable', '萌'] },
+  { key: '时尚', en: 'Fashion', zh: '时尚', kw: ['时尚', 'fashion', 'style', 'editorial', '服装'] },
+  { key: '美食', en: 'Food', zh: '美食', kw: ['美食', 'food', 'cuisine', 'restaurant', 'dish', '食物'] },
+  { key: '游戏', en: 'Games', zh: '游戏', kw: ['游戏', 'game', 'gaming', 'video game'] },
+  { key: '影视', en: 'Film & TV', zh: '影视', kw: ['影视', 'movie', 'film', 'cinema', 'animation'] },
+  { key: '工艺', en: 'Craft', zh: '工艺', kw: ['工艺', 'craft', 'handmade', 'diy', 'paper-cut', '剪纸'] },
+  { key: '节庆', en: 'Festival', zh: '节庆', kw: ['节庆', 'festival', 'celebration', 'christmas', 'holiday'] },
+];
+const CATS = CAT_SOURCE.map((c) => ({ key: c.key, label: isZh ? c.zh : c.en, kw: c.kw }));
+
+const SORTS = isZh
+  ? [
+      { key: 'featured', label: '精选' },
+      { key: 'latest', label: '最新' },
+      { key: 'hot', label: '最热' },
+    ]
+  : [
+      { key: 'featured', label: 'Featured' },
+      { key: 'latest', label: 'Latest' },
+      { key: 'hot', label: 'Popular' },
+    ];
+
+const ui = {
+  allLabel: isZh ? '全部' : 'All',
+  countTpl: isZh
+    ? '显示 {a}–{b} / {n} 条提示词 · {label} · {sort} · 第 {p}/{t} 页'
+    : 'Showing {a}–{b} / {n} prompts · {label} · {sort} · Page {p}/{t}',
+  emptyTitle: isZh ? '没有匹配的结果' : 'No matching prompts',
+  emptyHint: isZh ? '试试切换其他分类' : 'Try another category',
+  prev: isZh ? '‹ 上一页' : '‹ Previous',
+  next: isZh ? '下一页 ›' : 'Next ›',
+  imgError: isZh ? '图片暂不可用' : 'Image unavailable',
+  moreCats: isZh ? '更多分类 · 当前：' : 'More categories · ',
+  lessCats: isZh ? '收起分类' : 'Show less',
+};
+
+const PER_PAGE = 60;
+const firstPage = galleryData.slice(0, PER_PAGE);
+const totalPages = Math.max(1, Math.ceil(galleryData.length / PER_PAGE));
+
+function countText(a: number, b: number, n: number, label: string, sort: string, p: number, t: number): string {
+  return ui.countTpl
+    .replace('{a}', String(a))
+    .replace('{b}', String(b))
+    .replace('{n}', String(n))
+    .replace('{label}', label)
+    .replace('{sort}', sort)
+    .replace('{p}', String(p))
+    .replace('{t}', String(t));
+}
+
+const initialCount = countText(1, firstPage.length, galleryData.length, ui.allLabel, SORTS[0].label, 1, totalPages);
+const dataJson = JSON.stringify(galleryData).replace(/</g, '\\u003c');
+const catsJson = JSON.stringify(CATS).replace(/</g, '\\u003c');
+const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
+---
+
+<div class="gl-app" data-prefix={prefix}>
+  <div class="gl-subbar">
+    <div class="gl-catshell">
+      <div class="gl-catbar" id="gl-catbar"></div>
+      <button type="button" class="gl-cat-toggle" id="gl-cat-toggle" aria-expanded="false" aria-controls="gl-catbar">
+        <span id="gl-cat-toggle-label">{isZh ? '更多分类 · 当前：全部' : 'More categories · All'}</span>
+        <svg class="gl-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="gl-countbar">
+    <div class="gl-sorts" id="gl-sorts">
+      {SORTS.map((s, i) => <button type="button" class={`gl-sort${i === 0 ? ' on' : ''}`} data-sort={s.key}>{s.label}</button>)}
+    </div>
+    <div class="gl-count" id="gl-count">{initialCount}</div>
+  </div>
+
+  <main class="gl-grid" id="gl-grid">
+    {firstPage.map((p, i) => (
+      <a class="gl-card" href={`${prefix}/prompt/${p.slug}/`} target="_blank" rel="noopener">
+        <span class="gl-badge">{p.badge}</span>
+        <div class="gl-ph" data-err={ui.imgError}>
+          <img
+            loading={i < 10 ? 'eager' : 'lazy'}
+            decoding="async"
+            fetchpriority={i < 3 ? 'high' : 'auto'}
+            src={thumb(p.img)}
+            alt={p.title}
+            data-orig={p.img}
+            onload="this.classList.add('ok');this.parentNode.classList.add('ok')"
+            onerror="var i=this;if(i.dataset.orig&&i.src!==i.dataset.orig){i.onerror=null;i.src=i.dataset.orig}else{i.parentNode.classList.add('err');i.style.display='none'}"
+          />
+        </div>
+        <div class="gl-ov">
+          <div class="gl-t">{p.title}</div>
+          <div class="gl-meta">
+            <div class="gl-who"><span class="gl-av">{(p.author || '?').charAt(0).toUpperCase()}</span><span class="gl-nm">@{p.author || 'Anonymous'}</span></div>
+            {p.sourceUrl ? <span class="gl-src">View source ↗</span> : <span class="gl-src">aiartspell.art</span>}
+          </div>
+        </div>
+      </a>
+    ))}
+  </main>
+  <nav class="gl-pager" id="gl-pager"></nav>
+</div>
+
+<script type="application/json" id="gl-data" set:html={dataJson} />
+<script type="application/json" id="gl-cats" set:html={catsJson} />
+<script type="application/json" id="gl-ui" set:html={uiJson} />
+<script is:inline>
+(function () {
+  const DATA = JSON.parse(document.getElementById('gl-data').textContent);
+  const CATS = JSON.parse(document.getElementById('gl-cats').textContent);
+  const UI = JSON.parse(document.getElementById('gl-ui').textContent);
+  const PREFIX = document.querySelector('.gl-app').dataset.prefix || '';
+  const PER_PAGE = 60;
+  const sortsEl = document.getElementById('gl-sorts');
+  const catbar = document.getElementById('gl-catbar');
+  const grid = document.getElementById('gl-grid');
+  const countEl = document.getElementById('gl-count');
+  const pager = document.getElementById('gl-pager');
+  const params = new URLSearchParams(location.search);
+  let curCat = 'all', curSort = 'featured';
+  let page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+
+  function esc(s){ return (s||'').replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
+  function fmt(tpl, obj){ return tpl.replace(/\{(\w+)\}/g, (_, k) => obj[k] != null ? String(obj[k]) : ''); }
+  function matchKw(p, c){
+    const text = ((p.searchText||'')).toLowerCase();
+    return c.kw.some(k => text.includes(k.toLowerCase()));
+  }
+  function thumb(url){
+    const base = 'https://media.aiartspell.art/';
+    if (url && url.indexOf(base) === 0) return base + 'cdn-cgi/image/width=400,format=auto,quality=80/' + url.slice(base.length);
+    return url;
+  }
+  function getList(){
+    let list = curCat === 'all' ? DATA.slice() : DATA.filter(p => matchKw(p, CATS.find(c => c.key === curCat)));
+    if (curSort === 'latest') list = list.reverse();
+    else if (curSort === 'hot') list = list.sort((a,b) => b.hot - a.hot || DATA.indexOf(b) - DATA.indexOf(a));
+    return list;
+  }
+  function card(p, idx){
+    const title = p.title;
+    const img = thumb(p.img);
+    const loading = idx < 10 ? 'eager' : 'lazy';
+    const priority = idx < 3 ? ' fetchpriority="high"' : '';
+    const initial = esc((p.author || '?').charAt(0).toUpperCase());
+    const author = p.author ? esc(p.author) : 'Anonymous';
+    const src = '<span class="gl-src">' + (p.sourceUrl ? 'View source ↗' : 'aiartspell.art') + '</span>';
+    return '<a class="gl-card" href="' + PREFIX + '/prompt/' + p.slug + '/" target="_blank" rel="noopener">'
+      + '<span class="gl-badge">' + esc(p.badge) + '</span>'
+      + '<div class="gl-ph" data-err="' + esc(UI.imgError) + '"><img loading="' + loading + '" decoding="async"' + priority + ' src="' + esc(img) + '" data-orig="' + esc(p.img) + '" alt="' + esc(title) + '" onload="this.classList.add(\'ok\');this.parentNode.classList.add(\'ok\')" onerror="var i=this;if(i.dataset.orig&&i.src!==i.dataset.orig){i.onerror=null;i.src=i.dataset.orig}else{i.parentNode.classList.add(\'err\');i.style.display=\'none\'}"></div>'
+      + '<div class="gl-ov"><div class="gl-t">' + esc(title) + '</div>'
+      + '<div class="gl-meta"><div class="gl-who"><span class="gl-av">' + initial + '</span><span class="gl-nm">@' + author + '</span></div>' + src + '</div></div></a>';
+  }
+  function pageWindow(cur, total){
+    const s = new Set([1, total, cur-2, cur-1, cur, cur+1, cur+2].filter(n => n >= 1 && n <= total));
+    const nums = [...s].sort((a,b) => a-b);
+    const out = [];
+    let prev = 0;
+    for (const n of nums) { if (n - prev > 1) out.push('…'); out.push(n); prev = n; }
+    return out;
+  }
+  function render(){
+    const list = getList();
+    const totalPages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+    if (page > totalPages) page = totalPages;
+    const start = (page - 1) * PER_PAGE;
+    const slice = list.slice(start, start + PER_PAGE);
+    grid.innerHTML = list.length
+      ? slice.map((p, i) => card(p, i)).join('')
+      : '<div class="gl-empty">' + esc(UI.emptyTitle) + '<br><span>' + esc(UI.emptyHint) + '</span></div>';
+    const label = curCat === 'all' ? UI.allLabel : CATS.find(c => c.key === curCat).label;
+    const sortLabel = (CATS.find(c => c.key === curCat) ? SORTS.find(s => s.key === curSort) : SORTS[0]).label;
+    countEl.textContent = fmt(UI.countTpl, {
+      a: start + 1, b: Math.min(start + PER_PAGE, list.length), n: list.length,
+      label, sort: sortLabel, p: page, t: totalPages
+    });
+    let h = '<a class="' + (page===1?'dis':'') + '" data-n="' + (page-1) + '">' + esc(UI.prev) + '</a>';
+    for (const n of pageWindow(page, totalPages)) {
+      h += n === '…' ? '<span class="gap pg">…</span>' : '<a class="' + (n===page?'cur':'') + '" data-n="' + n + '">' + n + '</a>';
+    }
+    h += '<a class="' + (page===totalPages?'dis':'') + '" data-n="' + (page+1) + '">' + esc(UI.next) + '</a>';
+    pager.innerHTML = h;
+    pager.querySelectorAll('a[data-n]').forEach(a => {
+      a.onclick = (e) => {
+        e.preventDefault();
+        const n = Number(a.dataset.n);
+        if (n < 1 || n > totalPages) return;
+        page = n;
+        const url = new URL(location.href);
+        url.searchParams.set('page', String(n));
+        history.replaceState(null, '', url);
+        render();
+        window.scrollTo(0, 0);
+      };
+    });
+  }
+
+  const SORTS = Array.from(sortsEl.querySelectorAll('.gl-sort')).map(el => ({ key: el.dataset.sort, label: el.textContent }));
+
+  const catToggle = document.getElementById('gl-cat-toggle');
+  const toggleLabel = document.getElementById('gl-cat-toggle-label');
+  if (window.matchMedia('(max-width:620px)').matches) catbar.classList.add('collapsed');
+  function syncToggle(){
+    const expanded = catToggle.getAttribute('aria-expanded') === 'true';
+    const cur = CATS.find(c => c.key === curCat);
+    toggleLabel.textContent = expanded ? UI.lessCats : UI.moreCats + (cur ? cur.label : UI.allLabel);
+  }
+  catToggle.addEventListener('click', () => {
+    const expanded = catToggle.getAttribute('aria-expanded') === 'true';
+    catToggle.setAttribute('aria-expanded', String(!expanded));
+    catbar.classList.toggle('collapsed', expanded);
+    syncToggle();
+  });
+
+  CATS.forEach(c => {
+    const n = c.key === 'all' ? DATA.length : DATA.filter(p => matchKw(p, c)).length;
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'gl-chip' + (c.key === curCat ? ' on' : '');
+    el.dataset.c = c.key;
+    el.setAttribute('aria-label', `${c.label} (${n})`);
+    el.innerHTML = esc(c.label) + '<span class="gl-num">' + n + '</span>';
+    el.onclick = () => {
+      curCat = c.key; page = 1;
+      document.querySelectorAll('#gl-catbar .gl-chip').forEach(x => x.classList.toggle('on', x.dataset.c === curCat));
+      sortsEl.classList.toggle('hide', curCat !== 'all');
+      if (curCat !== 'all') {
+        curSort = 'featured';
+        document.querySelectorAll('.gl-sort').forEach(x => x.classList.toggle('on', x.dataset.sort === 'featured'));
+      }
+      const url = new URL(location.href);
+      url.searchParams.delete('page');
+      history.replaceState(null, '', url);
+      render(); syncToggle(); window.scrollTo(0, 0);
+    };
+    catbar.appendChild(el);
+  });
+
+  document.querySelectorAll('.gl-sort').forEach(s => s.onclick = () => {
+    curSort = s.dataset.sort; page = 1;
+    document.querySelectorAll('.gl-sort').forEach(x => x.classList.toggle('on', x === s));
+    const url = new URL(location.href);
+    url.searchParams.delete('page');
+    history.replaceState(null, '', url);
+    render(); window.scrollTo(0, 0);
+  });
+
+  sortsEl.classList.toggle('hide', curCat !== 'all');
+  render();
+})();
+</script>
+
+<style is:global>
+  .gl-app{
+    --gl-bg:var(--bg, #fff);--gl-surface:var(--bg-soft, #f6f5f7);--gl-text:var(--text, #1b1b1f);
+    --gl-muted:var(--text-muted, #8a8790);--gl-border:var(--border, #ece9ee);--gl-accent:var(--accent, #7b5cff);
+    background:var(--gl-bg);color:var(--gl-text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .gl-app *{box-sizing:border-box}
+  .gl-app a{color:inherit;text-decoration:none}
+  .gl-subbar{max-width:1500px;margin:0 auto;padding:16px 20px 8px;display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .gl-catshell{flex:1;min-width:0}
+  .gl-catbar{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+  .gl-cat-toggle{display:none}
+  .gl-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--gl-surface);color:var(--gl-text);font-family:inherit;font-size:13px;line-height:1.2;cursor:pointer;border:1px solid transparent;transition:.15s;white-space:nowrap}
+  .gl-chip:hover{border-color:var(--gl-accent)}
+  .gl-chip.on{background:var(--gl-text);color:var(--gl-bg)}
+  .gl-num{opacity:.55;font-size:11px;font-variant-numeric:tabular-nums}
+  .gl-sorts{display:flex;gap:2px;background:var(--gl-surface);border-radius:999px;padding:3px}
+  .gl-sorts.hide{display:none}
+  .gl-sort{padding:6px 14px;border:0;background:transparent;border-radius:999px;font-family:inherit;font-size:13px;line-height:1.2;color:var(--gl-muted);cursor:pointer;transition:.15s;white-space:nowrap}
+  .gl-sort.on{background:var(--gl-bg);color:var(--gl-text);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+  .gl-countbar{max-width:1500px;margin:0 auto;padding:10px 20px 4px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .gl-count{color:var(--gl-muted);font-size:12px;margin-left:auto}
+  .gl-grid{max-width:1500px;margin:0 auto;padding:8px 20px 60px;columns:5;column-gap:14px}
+  @media(max-width:1200px){.gl-grid{columns:4}}
+  @media(max-width:900px){.gl-grid{columns:3}}
+  @media(max-width:620px){
+    .gl-grid{columns:2}
+    .gl-subbar{padding:12px 14px 4px;display:block}
+    .gl-catshell{width:100%}
+    .gl-catbar.collapsed{max-height:31px;overflow:hidden}
+    .gl-cat-toggle{display:inline-flex;align-items:center;gap:5px;margin:8px 0 0;padding:2px 0;border:0;background:none;color:var(--gl-muted);font-family:inherit;font-size:12px;cursor:pointer}
+    .gl-cat-toggle .gl-chev{transition:transform .2s}
+    .gl-cat-toggle[aria-expanded="true"] .gl-chev{transform:rotate(180deg)}
+    .gl-countbar{padding:8px 14px 4px}
+    .gl-grid{padding:8px 14px 50px}
+  }
+  .gl-card{display:block;break-inside:avoid;margin:0 0 14px;border-radius:var(--radius,14px);overflow:hidden;background:var(--gl-surface);position:relative;cursor:pointer;border:1px solid var(--gl-border);transition:transform .18s,box-shadow .18s}
+  .gl-card:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(30,20,60,.13)}
+  .gl-ph{position:relative;min-height:120px;background:linear-gradient(100deg,var(--gl-surface) 25%,var(--gl-bg) 45%,var(--gl-surface) 65%);background-size:200% 100%;animation:gl-shimmer 1.5s linear infinite}
+  .gl-ph.ok{animation:none;background:var(--gl-surface)}
+  .gl-ph.err::after{content:attr(data-err);position:absolute;inset:0;display:grid;place-items:center;color:var(--gl-muted);font-size:12px}
+  .gl-ph img{display:block;position:relative;width:100%;height:auto;min-height:80px;opacity:0;transition:opacity .28s ease}
+  .gl-ph img.ok{opacity:1}
+  @keyframes gl-shimmer{to{background-position-x:-200%}}
+  @media(prefers-reduced-motion:reduce){.gl-ph{animation:none}}
+  .gl-ov{position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.72) 100%);opacity:0;transition:.18s;display:flex;flex-direction:column;justify-content:flex-end;padding:14px;color:#fff}
+  .gl-card:hover .gl-ov{opacity:1}
+  .gl-t{font-size:13px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .gl-meta{display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:11px;opacity:.9}
+  .gl-who{display:flex;align-items:center;gap:6px;min-width:0}
+  .gl-av{width:20px;height:20px;border-radius:50%;background:var(--gl-accent);display:grid;place-items:center;font-size:10px;flex-shrink:0;color:#fff}
+  .gl-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gl-src{padding:4px 9px;border:1px solid rgba(255,255,255,.5);border-radius:999px;white-space:nowrap}
+  .gl-badge{position:absolute;top:9px;left:9px;padding:4px 8px;border-radius:999px;background:rgba(255,255,255,.9);color:#333;font-size:10px;font-weight:600;backdrop-filter:blur(4px);z-index:1}
+  .gl-pager{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:34px 20px 60px}
+  .gl-pager a,.gl-pager .pg{min-width:36px;height:36px;padding:0 10px;display:grid;place-items:center;border-radius:9px;border:1px solid var(--gl-border);background:var(--gl-bg);color:var(--gl-text);font-size:13px;text-decoration:none;cursor:pointer;user-select:none}
+  .gl-pager a:hover{background:var(--gl-surface)}
+  .gl-pager .cur{background:var(--gl-accent);color:#fff;border-color:var(--gl-accent);cursor:default}
+  .gl-pager .dis{opacity:.45;pointer-events:none}
+  .gl-pager .gap{border:none;background:none;color:var(--gl-muted);min-width:auto;cursor:default}
+  .gl-empty{column-span:all;text-align:center;padding:90px 20px;color:var(--gl-text);font-size:16px;line-height:2}
+  .gl-empty span{color:var(--gl-muted);font-size:13px}
+</style>
