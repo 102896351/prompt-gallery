@@ -1,0 +1,325 @@
+---
+// 视频详情页：与图片详情页一致的布局（播放器 + 提示词 + 侧栏 + 相似视频 + JSON-LD）
+import Base from '../layouts/Base.astro';
+
+interface Props {
+  locale: 'en' | 'zh';
+  video: any;
+  related: any[];
+}
+const { locale, video, related } = Astro.props;
+const isZh = locale === 'zh';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const prefix = `${base}${isZh ? '/zh' : ''}`;
+
+const title = (isZh ? video.title : video.titleEn) || video.title || video.titleEn || '';
+const altTitle = isZh ? video.titleEn : video.title;
+const prompts: string[] = Array.isArray(video.prompts) ? video.prompts.filter((p: any) => String(p || '').trim()) : [];
+const tags: string[] = Array.isArray(video.tags) ? video.tags : [];
+const author = video.author || 'Anonymous';
+const authorInitial = (author.charAt(0) || '?').toUpperCase();
+const originUrl = video.originUrl || video.authorUrl || '';
+let sourcePlatform = '';
+try { if (originUrl) sourcePlatform = new URL(originUrl).hostname.replace(/^www\./, ''); } catch (e) { /* 异常链接忽略 */ }
+const pageUrl = `${isZh ? '/zh' : ''}/video/${video.slug}/`;
+
+// 兜底 tagline：优先 desc，否则用 tags 拼一句
+const tagline = (isZh ? video.desc : video.descEn) || (tags.length ? tags.slice(0, 5).join(' · ') : '');
+
+const ui = isZh ? {
+  home: '首页', videos: 'AI 视频', back: '← 返回视频列表',
+  playFail: '视频暂时无法加载', playFailHint: '可前往原始来源查看',
+  promptsTitle: '视频提示词', promptsHint: '复制后粘贴到对应的 AI 视频工具即可生成',
+  copyAll: '复制全部', copy: '复制', copied: '已复制',
+  noPrompt: '该视频暂无公开提示词',
+  specs: '作品信息', model: '生成模型', author: '作者', published: '发布日期',
+  platform: '来源平台', tags: '标签', views: '相关视频',
+  similar: '相似视频', seeAll: '查看全部',
+  origin: '查看原始发布', faq: '常见问题',
+  faq1q: '这个视频用的提示词是什么？',
+  faq1a: '本页公开了该视频的完整提示词，点击复制按钮即可粘贴到 AI 视频生成工具使用。',
+  faq2q: '这个视频是用什么模型生成的？',
+  faq2a: `该视频标注的生成模型为 ${video.model || '未标注'}。不同工具效果会有差异。`,
+  faq3q: '如何使用这些提示词？',
+  faq3a: '点击复制全部或单条提示词，粘贴到对应的 AI 视频生成工具（如 Seedance、Kling、Veo 等）即可生成类似作品。',
+  faq4q: '视频版权归谁所有？',
+  faq4a: `本页仅做索引与展示，视频与提示词版权归原作者 ${author} 所有。`,
+  desc: `观看 AI 视频作品「${title}」，获取完整视频提示词。生成模型：${video.model || 'AI'}。`,
+} : {
+  home: 'Home', videos: 'AI Videos', back: '← Back to videos',
+  playFail: 'Video temporarily unavailable', playFailHint: 'View the original post instead',
+  promptsTitle: 'Video prompts', promptsHint: 'Copy and paste into your AI video tool to generate',
+  copyAll: 'Copy all', copy: 'Copy', copied: 'Copied',
+  noPrompt: 'No public prompt available for this video',
+  specs: 'At a glance', model: 'Model', author: 'Author', published: 'Published',
+  platform: 'Platform', tags: 'Tags', views: 'Related videos',
+  similar: 'Similar videos', seeAll: 'See all',
+  origin: 'View original post', faq: 'Frequently asked questions',
+  faq1q: 'What is the prompt for this video?',
+  faq1a: 'The full prompt is available on this page. Click copy and paste it into your AI video generator.',
+  faq2q: 'Which AI model made this video?',
+  faq2a: `This video is labeled with the model ${video.model || 'unspecified'}. Results vary by tool.`,
+  faq3q: 'How do I use these prompts?',
+  faq3a: 'Click Copy all (or a single prompt), then paste into an AI video tool such as Seedance, Kling or Veo to create a similar video.',
+  faq4q: 'Who owns the video?',
+  faq4a: `This page is an index only. The video and prompt belong to the original author, ${author}.`,
+  desc: `Watch the AI video "${title}" and copy its full prompt. Generated with ${video.model || 'AI'}.`,
+};
+
+// JSON-LD VideoObject（Google 视频富媒体要求 name/thumbnailUrl/contentUrl/uploadDate/description）
+const videoLd = {
+  '@context': 'https://schema.org',
+  '@type': 'VideoObject',
+  name: title,
+  description: (prompts.join('\n') || tagline || `${title} AI video`).slice(0, 5000),
+  thumbnailUrl: [video.cover],
+  contentUrl: video.video,
+  embedUrl: video.video,
+  uploadDate: video.date || new Date(video.createdAt || Date.now()).toISOString().slice(0, 10),
+  author: { '@type': 'Person', name: author, ...(video.authorUrl ? { url: video.authorUrl } : {}) },
+  keywords: tags.join(', '),
+};
+const siteBase = String(Astro.site ?? 'https://aiartspell.art').replace(/\/$/, '');
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Ai Art Spell', item: `${siteBase}/${isZh ? 'zh/' : ''}` },
+    { '@type': 'ListItem', position: 2, name: ui.videos, item: `${siteBase}${prefix}/videos/` },
+    { '@type': 'ListItem', position: 3, name: title, item: `${siteBase}${pageUrl}` },
+  ],
+};
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: [
+    { '@type': 'Question', name: ui.faq1q, acceptedAnswer: { '@type': 'Answer', text: ui.faq1a } },
+    { '@type': 'Question', name: ui.faq2q, acceptedAnswer: { '@type': 'Answer', text: ui.faq2a } },
+    { '@type': 'Question', name: ui.faq3q, acceptedAnswer: { '@type': 'Answer', text: ui.faq3a } },
+    { '@type': 'Question', name: ui.faq4q, acceptedAnswer: { '@type': 'Answer', text: ui.faq4a } },
+  ],
+};
+const metaKeywords = [title, video.model, 'AI video', 'video prompt', ...tags].filter(Boolean).join(', ');
+---
+
+<Base title={`${title} — ${isZh ? 'AI 视频提示词' : 'AI Video Prompt'}`} description={ui.desc} ogImage={video.cover}>
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(videoLd).replace(/</g, '\\u003c')} />
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c')} />
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(faqLd).replace(/</g, '\\u003c')} />
+  <Fragment slot="head">
+    <meta name="keywords" content={metaKeywords} />
+    <link rel="preconnect" href="https://img1.aiart.pics" crossorigin />
+    <link rel="dns-prefetch" href="https://img1.aiart.pics" />
+  </Fragment>
+
+  <div class="vd-wrap">
+    <nav class="vd-crumb" aria-label="Breadcrumb">
+      <a href={isZh ? '/zh/' : '/'}>{ui.home}</a><span>/</span>
+      <a href={`${prefix}/videos/`}>{ui.videos}</a><span>/</span>
+      <span class="vd-crumb-cur">{title.slice(0, 40)}{title.length > 40 ? '…' : ''}</span>
+    </nav>
+
+    <p class="vd-back"><a href={`${prefix}/videos/`}>{ui.back}</a></p>
+
+    <div class="vd-head">
+      <div class="vd-pills">
+        {video.model && <span class="vd-pill model">{video.model}</span>}
+        <span class="vd-pill">@{author}</span>
+        {video.date && <span class="vd-pill">{video.date}</span>}
+      </div>
+      <h1>{title} — {isZh ? 'AI 视频提示词' : 'AI Video Prompt'}</h1>
+      {altTitle && altTitle !== title && <p class="vd-alt">{altTitle}</p>}
+      {tagline && <p class="vd-tagline">{tagline}</p>}
+    </div>
+
+    <div class="vd-grid">
+      <div class="vd-main">
+        <!-- 播放器 -->
+        <div class="vd-player">
+          <video controls playsinline preload="metadata" poster={video.cover} aria-label={title}>
+            <source src={video.video} type="video/mp4" />
+          </video>
+        </div>
+
+        <!-- 提示词 -->
+        <section class="vd-prompts-sec">
+          <div class="vd-sec-head">
+            <h2>{ui.promptsTitle}</h2>
+            {prompts.length > 1 && <button type="button" class="vd-copy-all" data-vd-copy-all>{ui.copyAll}</button>}
+          </div>
+          <p class="vd-hint">{ui.promptsHint}</p>
+          {prompts.length ? (
+            <div class="vd-prompt-list">
+              {prompts.map((p, i) => (
+                <div class="vd-prompt" id={`vd-prompt-${i}`}>
+                  <div class="vd-prompt-head">
+                    <span>{prompts.length > 1 ? `${isZh ? '提示词' : 'Prompt'} ${i + 1}` : ui.promptsTitle}</span>
+                    <button type="button" class="vd-copy" data-vd-copy={String(i)}>{ui.copy}</button>
+                  </div>
+                  <pre><code>{p}</code></pre>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div class="vd-empty">{ui.noPrompt}</div>
+          )}
+        </section>
+
+        <!-- FAQ -->
+        <section class="vd-faq">
+          <h2>{ui.faq}</h2>
+          <details><summary>{ui.faq1q}</summary><p>{ui.faq1a}</p></details>
+          <details><summary>{ui.faq2q}</summary><p>{ui.faq2a}</p></details>
+          <details><summary>{ui.faq3q}</summary><p>{ui.faq3a}</p></details>
+          <details><summary>{ui.faq4q}</summary><p>{ui.faq4a}</p></details>
+        </section>
+      </div>
+
+      <aside class="vd-side">
+        <div class="vd-specs">
+          <h3>{ui.specs}</h3>
+          <div class="vd-row"><span>{ui.model}</span><b>{video.model || '—'}</b></div>
+          <div class="vd-row"><span>{ui.author}</span><b>@{author}</b></div>
+          <div class="vd-row"><span>{ui.published}</span><b>{video.date || '—'}</b></div>
+          {sourcePlatform && <div class="vd-row"><span>{ui.platform}</span><b>{sourcePlatform}</b></div>}
+          <div class="vd-row"><span>{ui.views}</span><b>{prompts.length}</b></div>
+          {tags.length > 0 && (
+            <div class="vd-tags">
+              <span class="vd-tags-k">{ui.tags}</span>
+              <div class="vd-tags-v">{tags.map(t => <span class="vd-tag">{t}</span>)}</div>
+            </div>
+          )}
+        </div>
+        {originUrl && <a class="vd-origin" href={originUrl} target="_blank" rel="noopener noreferrer">{ui.origin} ↗</a>}
+      </aside>
+    </div>
+
+    {related.length > 0 && (
+      <section class="vd-similar">
+        <div class="vd-sec-head">
+          <h2>{ui.similar}</h2>
+          <a class="vd-seeall" href={`${prefix}/videos/`}>{ui.seeAll} →</a>
+        </div>
+        <div class="vd-rel-grid">
+          {related.map(v => (
+            <a class="vd-rel" href={`${prefix}/video/${v.slug}/`}>
+              <div class="vd-rel-ph"><img src={v.cover} alt={isZh ? v.title : v.titleEn} loading="lazy" decoding="async" /><span class="vd-rel-play">▶</span></div>
+              <div class="vd-rel-t">{(isZh ? v.title : v.titleEn) || v.title}</div>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+  </div>
+</Base>
+
+<script type="application/json" id="vd-ui" set:html={JSON.stringify({ copy: ui.copy, copied: ui.copied, fail: ui.playFail, hint: ui.playFailHint })} />
+<script is:inline>
+(function () {
+  var L = JSON.parse(document.getElementById('vd-ui')?.textContent || '{}');
+  function toast(btn, done) {
+    var old = btn.textContent;
+    btn.textContent = done;
+    btn.classList.add('done');
+    setTimeout(function () { btn.textContent = old; btn.classList.remove('done'); }, 1600);
+  }
+  async function copyText(text, btn, done) {
+    try { await navigator.clipboard.writeText(text); if (btn) toast(btn, done); }
+    catch (e) {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); if (btn) toast(btn, done); } catch (e2) {}
+      document.body.removeChild(ta);
+    }
+  }
+  document.querySelectorAll('[data-vd-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var i = btn.getAttribute('data-vd-copy');
+      var el = document.getElementById('vd-prompt-' + i);
+      if (!el) return;
+      var code = el.querySelector('code') || el.querySelector('pre');
+      if (code) copyText(code.textContent || '', btn, L.copied || L.copy);
+    });
+  });
+  document.querySelectorAll('[data-vd-copy-all]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var parts = [];
+      document.querySelectorAll('.vd-prompt code').forEach(function (c) { parts.push(c.textContent || ''); });
+      copyText(parts.join('\n\n'), btn, L.copied || L.copy);
+    });
+  });
+  var player = document.querySelector('.vd-player video');
+  if (player) {
+    player.addEventListener('error', function () {
+      var wrap = document.querySelector('.vd-player');
+      if (wrap) wrap.innerHTML = '<div class="vd-playfail">' + (L.fail || '') + '<span>' + (L.hint || '') + '</span></div>';
+    });
+  }
+})();
+</script>
+
+<style>
+  .vd-wrap{max-width:1140px;margin:0 auto;padding:0 20px 60px;color:var(--text);font-family:inherit}
+  .vd-crumb{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:20px 0 8px;font-size:13px;color:var(--text-muted)}
+  .vd-crumb a{color:var(--text-soft);text-decoration:none}
+  .vd-crumb a:hover{color:var(--accent)}
+  .vd-crumb-cur{max-width:40ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+  .vd-back{margin:0 0 18px;font-size:13px}
+  .vd-back a{color:var(--text-muted);text-decoration:none}
+  .vd-back a:hover{color:var(--accent)}
+  .vd-head{margin-bottom:28px}
+  .vd-pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .vd-pill{padding:5px 11px;border-radius:999px;background:var(--bg-soft);border:1px solid var(--border);font-size:12px;color:var(--text-soft)}
+  .vd-pill.model{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+  .vd-head h1{font-size:clamp(24px,3.6vw,36px);line-height:1.25;margin:0 0 10px;font-weight:800;letter-spacing:-.02em}
+  .vd-alt{margin:0 0 8px;color:var(--text-muted);font-size:14px}
+  .vd-tagline{margin:0;color:var(--text-soft);font-size:15px;line-height:1.6}
+  .vd-grid{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:40px}
+  @media(max-width:900px){.vd-grid{grid-template-columns:1fr;gap:24px}}
+  .vd-player{background:#000;border-radius:14px;overflow:hidden;margin-bottom:32px;display:grid;place-items:center;min-height:260px}
+  .vd-player video{display:block;width:100%;max-height:70vh;object-fit:contain}
+  .vd-playfail{color:#ddd;text-align:center;padding:60px 20px;font-size:15px;line-height:1.9}
+  .vd-playfail span{display:block;font-size:12px;opacity:.6;margin-top:6px}
+  .vd-main h2,.vd-similar h2{font-size:20px;margin:0 0 14px;font-weight:700}
+  .vd-sec-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .vd-hint{margin:0 0 16px;color:var(--text-muted);font-size:13px}
+  .vd-copy-all,.vd-copy{padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-soft);color:var(--text);font-size:12px;font-family:inherit;cursor:pointer;transition:.15s}
+  .vd-copy-all:hover,.vd-copy:hover{border-color:var(--accent);color:var(--accent)}
+  .vd-copy.done,.vd-copy-all.done{color:#16a34a;border-color:#16a34a}
+  .vd-prompt-list{display:flex;flex-direction:column;gap:14px}
+  .vd-prompt{background:var(--bg-soft);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  .vd-prompt-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text-muted)}
+  .vd-prompt pre{margin:0;padding:16px;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.6;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--text)}
+  .vd-empty{padding:30px;text-align:center;color:var(--text-muted);background:var(--bg-soft);border:1px dashed var(--border);border-radius:12px;font-size:14px}
+  .vd-faq{margin-top:36px;padding:20px 24px;background:var(--bg-card);border:1px solid var(--border);border-radius:14px}
+  .vd-faq h2{font-size:18px}
+  .vd-faq details{border-top:1px solid var(--border);padding:12px 0}
+  .vd-faq details:first-of-type{border-top:none}
+  .vd-faq summary{cursor:pointer;font-weight:600;font-size:15px;list-style:none}
+  .vd-faq summary::-webkit-details-marker{display:none}
+  .vd-faq summary::before{content:'+';color:var(--accent);margin-right:8px;font-size:18px}
+  .vd-faq details[open] summary::before{content:'−'}
+  .vd-faq p{margin:10px 0 0;color:var(--text-soft);font-size:14px;line-height:1.6}
+  .vd-side{display:flex;flex-direction:column;gap:14px}
+  .vd-specs{padding:18px;background:var(--bg-card);border:1px solid var(--border);border-radius:14px}
+  .vd-specs h3{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin:0 0 12px}
+  .vd-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:13px}
+  .vd-row:last-child{border-bottom:none}
+  .vd-row span{color:var(--text-muted);flex-shrink:0}
+  .vd-row b{text-align:right;font-weight:600;word-break:break-word}
+  .vd-tags{padding-top:10px}
+  .vd-tags-k{color:var(--text-muted);font-size:13px}
+  .vd-tags-v{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .vd-tag{padding:4px 8px;border-radius:6px;background:var(--bg-soft);border:1px solid var(--border);font-size:11px;color:var(--text-soft)}
+  .vd-origin{display:block;text-align:center;padding:11px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;text-decoration:none;font-size:13px;font-weight:600}
+  .vd-similar{margin-top:44px}
+  .vd-seeall{color:var(--accent);font-size:13px;text-decoration:none}
+  .vd-rel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+  .vd-rel{display:block;text-decoration:none;color:var(--text);border-radius:10px;overflow:hidden;background:var(--bg-soft);border:1px solid var(--border)}
+  .vd-rel-ph{position:relative;aspect-ratio:16/10;overflow:hidden;background:var(--bg-soft)}
+  .vd-rel-ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}
+  .vd-rel:hover .vd-rel-ph img{transform:scale(1.04)}
+  .vd-rel-play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;font-size:12px;padding-left:2px}
+  .vd-rel-t{padding:9px 10px;font-size:12px;line-height:1.4;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+</style>

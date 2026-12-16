@@ -1,0 +1,15 @@
+---
+import VideoDetail from '../../components/VideoDetail.astro';
+import { uniqueVideos, getRelatedVideos } from '../../data/video-utils';
+
+export function getStaticPaths() {
+  return uniqueVideos().map((v) => ({
+    params: { slug: v.slug },
+    props: { video: v, related: getRelatedVideos(v.slug, 6) },
+  }));
+}
+
+const { video, related } = Astro.props;
+---
+
+<VideoDetail locale="en" video={video} related={related} />

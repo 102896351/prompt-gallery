@@ -49,6 +49,36 @@ function normalize(p) {
   };
 }
 
+// 列表 API 不含 prompts，详情 API 才有；只对本次新增条目补全
+async function enrich(v) {
+  try {
+    const { stdout } = await exec('curl', [
+      '-sS', '--max-time', '40', '--retry', '0',
+      '-A', 'Mozilla/5.0 (compatible; aiartspell-video-curator/1.0)',
+      `${API}/${encodeURIComponent(v.id)}`,
+    ], { maxBuffer: 12 * 1024 * 1024, timeout: 45000 });
+    const json = JSON.parse(stdout);
+    const d = json.data || {};
+    if (Array.isArray(d.prompts)) {
+      v.prompts = d.prompts.map(x => String(x ?? '')).filter(s => s.trim());
+    }
+    if (d.originUrl) v.originUrl = d.originUrl;
+    if (d.description?.en && !v.descEn) v.descEn = d.description.en;
+    if (d.description?.zh && !v.desc) v.desc = d.description.zh;
+  } catch (e) {
+    console.error(`[videos] detail enrich failed ${v.slug}: ${e.message}`);
+  }
+}
+
+// 小并发补全，避免打爆源站
+async function enrichAll(items) {
+  const queue = items.slice();
+  const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
+    while (queue.length) await enrich(queue.shift());
+  });
+  await Promise.all(workers);
+}
+
 async function fetchPage(offset) {
   const url = `${API}?mediaType=video&sort=newest&limit=${PAGE_SIZE}&offset=${offset}`;
   // Use curl so the machine's HTTP(S)_PROXY is honored (Node 18 fetch ignores proxy env).
@@ -110,6 +140,12 @@ async function main() {
       if (collected.length >= 500) break; // safety cap per run
     }
     await new Promise((r) => setTimeout(r, 120));
+  }
+
+  // 补全本次新增条目的提示词（详情 API）
+  if (collected.length) {
+    console.log(`[videos] enriching prompts for ${collected.length} new videos`);
+    await enrichAll(collected);
   }
 
   const merged = full

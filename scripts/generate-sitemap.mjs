@@ -104,6 +104,8 @@ function grade(page) {
   if (/^\/(prompts|models)\/[^/]+\/$/.test(p)) return { priority: '0.9', changefreq: 'weekly' };
 
   if (p.startsWith('/prompt/')) return { priority: '0.8', changefreq: 'weekly' };
+  if (p === '/videos/') return { priority: '0.9', changefreq: 'daily' };
+  if (p.startsWith('/video/')) return { priority: '0.8', changefreq: 'weekly' };
   if (p.startsWith('/collections')) return { priority: '0.7', changefreq: 'weekly' };
   if (p.startsWith('/tools')) return { priority: '0.7', changefreq: 'weekly' };
   return { priority: '0.5', changefreq: 'monthly' };
