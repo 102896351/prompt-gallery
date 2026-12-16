@@ -17,6 +17,8 @@
     "assets:validate-dist": "node scripts/validate-dist-assets.mjs",
     "assets:target": "node scripts/curate-until-target.mjs",
     "curate:local": "node scripts/local-curate.mjs",
+    "videos:fetch": "node scripts/fetch-videos.mjs",
+    "videos:full": "node scripts/fetch-videos.mjs --full",
     "agnes:local": "node scripts/agnes-local-api.mjs"
   },
   "dependencies": {

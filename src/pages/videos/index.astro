@@ -1,0 +1,18 @@
+---
+import Base from '../../layouts/Base.astro';
+import VideoGallery from '../../components/VideoGallery.astro';
+import videoData from '../../data/videos.json';
+
+const count = Array.isArray(videoData.videos) ? videoData.videos.length : 0;
+---
+
+<Base
+  title="AI Video Gallery"
+  description={`Browse ${count} AI-generated videos with click-to-play, curated from the community. Free inspiration for video prompts.`}
+>
+  <Fragment slot="head">
+    <link rel="preconnect" href="https://img1.aiart.pics" crossorigin />
+    <link rel="dns-prefetch" href="https://img1.aiart.pics" />
+  </Fragment>
+  <VideoGallery locale="en" />
+</Base>

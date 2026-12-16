@@ -1,5 +1,7 @@
 ---
 import { prompts } from '../data/prompts';
+import videoData from '../data/videos.json';
+import VideoModal from './VideoModal.astro';
 
 interface Props {
   locale: 'en' | 'zh';
@@ -25,7 +27,8 @@ function engineBadge(engines: string[] = []): string {
   return 'AI Art';
 }
 
-const galleryData = prompts
+const VIDEOS = Array.isArray(videoData.videos) ? videoData.videos : [];
+const imageItems = prompts
   .filter((p) => p.images?.[0]?.src)
   .map((p) => ({
     slug: p.slug,
@@ -36,11 +39,31 @@ const galleryData = prompts
     sourceUrl: p.source?.sourceUrl || '',
     badge: engineBadge(p.engines),
     hot: p.difficulty || 1,
+    kind: 'image',
+    ts: Date.parse((p as any).dateAdded || '') || 0,
   }));
+const videoItems = VIDEOS
+  .filter((v) => v.cover && v.video)
+  .map((v) => ({
+    slug: v.slug || v.id,
+    title: isZh ? (v.title || v.titleEn || '') : (v.titleEn || v.title || ''),
+    searchText: `${v.title || ''} ${v.titleEn || ''} ${(v.tags || []).join(' ')}`,
+    img: v.cover,
+    author: v.author || '',
+    sourceUrl: v.authorUrl || '',
+    badge: isZh ? '视频' : 'Video',
+    hot: 5,
+    kind: 'video',
+    ts: v.createdAt || Date.parse(v.date || '') || 0,
+    video: v.video,
+  }));
+// 图片在前、视频在后；默认 latest 排序按 ts 降序，让最新内容优先
+const galleryData = [...imageItems, ...videoItems];
 
 // 分类的 key 与关键词保持不变，只按语言切换展示标签
 const CAT_SOURCE: { key: string; en: string; zh: string; kw: string[] }[] = [
   { key: 'all', en: 'All', zh: '全部', kw: [] },
+  { key: 'video', en: 'Videos', zh: '视频', kw: [] },
   { key: '现实', en: 'Realistic', zh: '现实', kw: ['现实', 'realistic', 'real photo', 'photoreal', '写实'] },
   { key: '插画', en: 'Illustration', zh: '插画', kw: ['插画', 'illustration', 'illustrated', '手绘'] },
   { key: '漫画', en: 'Comic', zh: '漫画', kw: ['漫画', 'comic', 'manga', 'anime', 'cartoon'] },
@@ -98,13 +121,28 @@ const ui = {
   prev: isZh ? '‹ 上一页' : '‹ Previous',
   next: isZh ? '下一页 ›' : 'Next ›',
   imgError: isZh ? '图片暂不可用' : 'Image unavailable',
+  play: isZh ? '播放视频' : 'Play video',
+  authorSource: isZh ? '查看作者' : 'View author',
   moreCats: isZh ? '更多分类 · 当前：' : 'More categories · ',
   lessCats: isZh ? '收起分类' : 'Show less',
 };
 
 const PER_PAGE = 60;
 // 默认按最新排序：新注入的提示词追加在 prompts 数组末尾，reverse 后首页优先展示
-const firstPage = galleryData.slice().reverse().slice(0, PER_PAGE);
+// 图片与视频交错：图片为主，每 4 张图片穿插 1 个视频；视频按最新在前
+function mergeLatest(imgs: any[], vids: any[]): any[] {
+  const a = imgs.slice().reverse();
+  const v = vids.slice(); // VIDEOS 已按 createdAt 降序（最新在前）
+  const out: any[] = [];
+  let vi = 0;
+  for (let i = 0; i < a.length; i++) {
+    out.push(a[i]);
+    if ((i + 1) % 4 === 0 && vi < v.length) out.push(v[vi++]);
+  }
+  while (vi < v.length) out.push(v[vi++]);
+  return out;
+}
+const firstPage = mergeLatest(imageItems, videoItems).slice(0, PER_PAGE);
 const totalPages = Math.max(1, Math.ceil(galleryData.length / PER_PAGE));
 
 function countText(a: number, b: number, n: number, label: string, sort: string, p: number, t: number): string {
@@ -143,13 +181,21 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
 
   <main class="gl-grid" id="gl-grid">
     {firstPage.map((p, i) => (
-      <a class="gl-card" href={`${prefix}/prompt/${p.slug}/`} target="_blank" rel="noopener">
+      <a
+        class="gl-card"
+        href={p.kind === 'video' ? `${prefix}/videos/` : `${prefix}/prompt/${p.slug}/`}
+        target="_blank"
+        rel="noopener"
+        data-kind={p.kind}
+        data-vid={p.kind === 'video' ? JSON.stringify({ video: p.video, cover: p.img, title: p.title, author: p.author, authorUrl: p.sourceUrl, sourceUrl: p.sourceUrl, sourceLabel: ui.authorSource }) : undefined}
+      >
+        {p.kind === 'video' && <span class="gl-play" aria-hidden="true">▶</span>}
         <span class="gl-badge">{p.badge}</span>
         <div class="gl-ph" data-err={ui.imgError}>
           <img
             loading={i < 10 ? 'eager' : 'lazy'}
             decoding="async"
-            fetchpriority={i < 3 ? 'high' : 'auto'}
+            fetchpriority={i < 3 && p.kind !== 'video' ? 'high' : 'auto'}
             src={thumb(p.img)}
             alt={p.title}
             data-orig={p.img}
@@ -161,7 +207,7 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
           <div class="gl-t">{p.title}</div>
           <div class="gl-meta">
             <div class="gl-who"><span class="gl-av">{(p.author || '?').charAt(0).toUpperCase()}</span><span class="gl-nm">@{p.author || 'Anonymous'}</span></div>
-            {p.sourceUrl ? <span class="gl-src">View source ↗</span> : <span class="gl-src">aiartspell.art</span>}
+            {p.sourceUrl ? <span class="gl-src">{ui.authorSource} ↗</span> : <span class="gl-src">aiartspell.art</span>}
           </div>
         </div>
       </a>
@@ -169,6 +215,8 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
   </main>
   <nav class="gl-pager" id="gl-pager"></nav>
 </div>
+
+<VideoModal />
 
 <script type="application/json" id="gl-data" set:html={dataJson} />
 <script type="application/json" id="gl-cats" set:html={catsJson} />
@@ -200,25 +248,63 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
     if (url && url.indexOf(base) === 0) return base + 'cdn-cgi/image/width=400,format=auto,quality=80/' + url.slice(base.length);
     return url;
   }
+  function mergeLatest(imgs, vids){
+    const a = imgs.slice().reverse();
+    const v = vids.slice();
+    const out = [];
+    let vi = 0;
+    for (let i = 0; i < a.length; i++){
+      out.push(a[i]);
+      if ((i+1) % 4 === 0 && vi < v.length) out.push(v[vi++]);
+    }
+    while (vi < v.length) out.push(v[vi++]);
+    return out;
+  }
   function getList(){
-    let list = curCat === 'all' ? DATA.slice() : DATA.filter(p => matchKw(p, CATS.find(c => c.key === curCat)));
-    if (curSort === 'latest') list = list.reverse();
-    else if (curSort === 'hot') list = list.sort((a,b) => b.hot - a.hot || DATA.indexOf(b) - DATA.indexOf(a));
-    return list;
+    const imgs = DATA.filter(p => p.kind !== 'video');
+    const vids = DATA.filter(p => p.kind === 'video');
+    if (curCat === 'video') {
+      return curSort === 'hot' ? vids.slice().sort((a,b) => b.hot - a.hot) : vids;
+    }
+    if (curCat !== 'all') {
+      const c = CATS.find(x => x.key === curCat);
+      const im = imgs.filter(p => matchKw(p, c));
+      const vd = vids.filter(p => matchKw(p, c));
+      if (curSort === 'latest') return mergeLatest(im, vd);
+      if (curSort === 'hot') return im.concat(vd).sort((a,b) => b.hot - a.hot);
+      return im.concat(vd);
+    }
+    if (curSort === 'latest') return mergeLatest(imgs, vids);
+    if (curSort === 'hot') return DATA.slice().sort((a,b) => b.hot - a.hot || DATA.indexOf(b) - DATA.indexOf(a));
+    return mergeLatest(imgs, vids);
   }
   function card(p, idx){
     const title = p.title;
     const img = thumb(p.img);
     const loading = idx < 10 ? 'eager' : 'lazy';
-    const priority = idx < 3 ? ' fetchpriority="high"' : '';
+    const priority = idx < 3 && p.kind !== 'video' ? ' fetchpriority="high"' : '';
     const initial = esc((p.author || '?').charAt(0).toUpperCase());
     const author = p.author ? esc(p.author) : 'Anonymous';
-    const src = '<span class="gl-src">' + (p.sourceUrl ? 'View source ↗' : 'aiartspell.art') + '</span>';
-    return '<a class="gl-card" href="' + PREFIX + '/prompt/' + p.slug + '/" target="_blank" rel="noopener">'
+    const src = '<span class="gl-src">' + (p.sourceUrl ? esc(UI.authorSource) + ' ↗' : 'aiartspell.art') + '</span>';
+    const isVideo = p.kind === 'video';
+    const href = isVideo ? (PREFIX + '/videos/') : (PREFIX + '/prompt/' + p.slug + '/');
+    const payload = isVideo ? { video: p.video, cover: p.img, title: p.title, author: p.author, authorUrl: p.sourceUrl, sourceUrl: p.sourceUrl, sourceLabel: UI.authorSource } : null;
+    const play = isVideo ? '<span class="gl-play" aria-hidden="true">▶</span>' : '';
+    const vidAttr = isVideo ? ' data-vid="' + esc(JSON.stringify(payload)) + '"' : '';
+    return '<a class="gl-card" href="' + esc(href) + '" target="_blank" rel="noopener" data-kind="' + (isVideo?'video':'image') + '"' + vidAttr + '>'
+      + play
       + '<span class="gl-badge">' + esc(p.badge) + '</span>'
       + '<div class="gl-ph" data-err="' + esc(UI.imgError) + '"><img loading="' + loading + '" decoding="async"' + priority + ' src="' + esc(img) + '" data-orig="' + esc(p.img) + '" alt="' + esc(title) + '" onload="this.classList.add(\'ok\');this.parentNode.classList.add(\'ok\')" onerror="var i=this;if(i.dataset.orig&&i.src!==i.dataset.orig){i.onerror=null;i.src=i.dataset.orig}else{i.parentNode.classList.add(\'err\');i.style.display=\'none\'}"></div>'
       + '<div class="gl-ov"><div class="gl-t">' + esc(title) + '</div>'
       + '<div class="gl-meta"><div class="gl-who"><span class="gl-av">' + initial + '</span><span class="gl-nm">@' + author + '</span></div>' + src + '</div></div></a>';
+  }
+  function bindVideoCards(){
+    grid.querySelectorAll('a[data-kind="video"][data-vid]').forEach(function(a){
+      a.addEventListener('click', function(e){
+        e.preventDefault();
+        try { window.openVideo(JSON.parse(a.dataset.vid)); } catch(err) {}
+      });
+    });
   }
   function pageWindow(cur, total){
     const s = new Set([1, total, cur-2, cur-1, cur, cur+1, cur+2].filter(n => n >= 1 && n <= total));
@@ -237,6 +323,7 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
     grid.innerHTML = list.length
       ? slice.map((p, i) => card(p, i)).join('')
       : '<div class="gl-empty">' + esc(UI.emptyTitle) + '<br><span>' + esc(UI.emptyHint) + '</span></div>';
+    bindVideoCards();
     const label = curCat === 'all' ? UI.allLabel : CATS.find(c => c.key === curCat).label;
     const sortLabel = (CATS.find(c => c.key === curCat) ? SORTS.find(s => s.key === curSort) : SORTS[0]).label;
     countEl.textContent = fmt(UI.countTpl, {
@@ -282,7 +369,7 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
   });
 
   CATS.forEach(c => {
-    const n = c.key === 'all' ? DATA.length : DATA.filter(p => matchKw(p, c)).length;
+    const n = c.key === 'all' ? DATA.length : (c.key === 'video' ? DATA.filter(p => p.kind === 'video').length : DATA.filter(p => matchKw(p, c) && p.kind !== 'video').length);
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'gl-chip' + (c.key === curCat ? ' on' : '');
@@ -375,6 +462,8 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
   .gl-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .gl-src{padding:4px 9px;border:1px solid rgba(255,255,255,.5);border-radius:999px;white-space:nowrap}
   .gl-badge{position:absolute;top:9px;left:9px;padding:4px 8px;border-radius:999px;background:rgba(255,255,255,.9);color:#333;font-size:10px;font-weight:600;backdrop-filter:blur(4px);z-index:1}
+  .gl-play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;width:46px;height:46px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;font-size:17px;padding-left:3px;backdrop-filter:blur(3px);transition:.18s}
+  .gl-card:hover .gl-play{background:var(--gl-accent);transform:translate(-50%,-50%) scale(1.08)}
   .gl-pager{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:34px 20px 60px}
   .gl-pager a,.gl-pager .pg{min-width:36px;height:36px;padding:0 10px;display:grid;place-items:center;border-radius:9px;border:1px solid var(--gl-border);background:var(--gl-bg);color:var(--gl-text);font-size:13px;text-decoration:none;cursor:pointer;user-select:none}
   .gl-pager a:hover{background:var(--gl-surface)}

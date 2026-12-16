@@ -1,0 +1,267 @@
+---
+import videoData from '../data/videos.json';
+import VideoModal from './VideoModal.astro';
+
+interface Props {
+  locale: 'en' | 'zh';
+}
+const { locale } = Astro.props;
+const isZh = locale === 'zh';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const prefix = `${base}${isZh ? '/zh' : ''}`;
+
+const videos = Array.isArray(videoData.videos) ? videoData.videos : [];
+
+const CAT_SOURCE: { key: string; en: string; zh: string; kw: string[] }[] = [
+  { key: 'all', en: 'All', zh: '全部', kw: [] },
+  { key: 'people', en: 'People', zh: '人物', kw: ['portrait', 'people', 'person', 'human', 'woman', 'man', 'girl', 'boy', '人物', '人像', '肖像', 'girl', 'face'] },
+  { key: 'china', en: 'Chinese Style', zh: '中国风', kw: ['chinese', 'china', 'oriental', 'hanfu', 'ancient', '中国', '古风', '国风', '汉服', '唐', '宋'] },
+  { key: 'fashion', en: 'Fashion', zh: '时尚', kw: ['fashion', 'editorial', 'style', 'model', '服装', '时尚', '穿搭', 'magazine'] },
+  { key: 'animal', en: 'Animals', zh: '动物', kw: ['animal', 'cat', 'dog', 'pet', 'wildlife', 'lion', 'tiger', '动物', '猫', '狗', '宠物'] },
+  { key: 'scifi', en: 'Sci-Fi', zh: '科幻', kw: ['sci-fi', 'cyber', 'futuristic', 'robot', 'space', 'alien', '科幻', '赛博', '未来', '太空', '机器人'] },
+  { key: 'fantasy', en: 'Fantasy', zh: '奇幻', kw: ['fantasy', 'magic', 'fairy', 'elf', 'dragon', '奇幻', '魔法', '仙', '龙', '幻想'] },
+  { key: 'food', en: 'Food', zh: '美食', kw: ['food', 'cuisine', 'dish', 'cooking', 'chef', '美食', '食物', '料理', '烹饪'] },
+  { key: 'cinematic', en: 'Cinematic', zh: '影视', kw: ['cinematic', 'movie', 'film', 'scene', 'trailer', '电影', '影视', '镜头', '短片'] },
+];
+
+const ui = {
+  title: isZh ? 'AI 视频作品' : 'AI Video Gallery',
+  subtitle: isZh
+    ? `浏览 ${videos.length} 个 AI 生成视频 · 点击播放 · 视频由 aiart.pics 提供`
+    : `Browse ${videos.length} AI-generated videos · Click to play · Videos served by aiart.pics`,
+  searchPlaceholder: isZh ? '搜索视频标题、标签…' : 'Search video titles, tags…',
+  countTpl: isZh ? '显示 {a}–{b} / {n} 个视频 · {label} · 第 {p}/{t} 页' : 'Showing {a}–{b} / {n} videos · {label} · Page {p}/{t}',
+  emptyTitle: isZh ? '没有匹配的视频' : 'No matching videos',
+  emptyHint: isZh ? '试试切换分类或搜索其他关键词' : 'Try another category or search term',
+  prev: isZh ? '‹ 上一页' : '‹ Previous',
+  next: isZh ? '下一页 ›' : 'Next ›',
+  imgError: isZh ? '封面暂不可用' : 'Cover unavailable',
+  play: isZh ? '播放视频' : 'Play video',
+  authorSource: isZh ? '查看作者' : 'View author',
+  allLabel: isZh ? '全部' : 'All',
+  moreCats: isZh ? '更多分类 · 当前：' : 'More categories · ',
+  lessCats: isZh ? '收起分类' : 'Show less',
+};
+
+const CATS = CAT_SOURCE.map((c) => ({ key: c.key, label: isZh ? c.zh : c.en, kw: c.kw }));
+
+function thumb(url: string): string {
+  return url && url.indexOf('https://img1.aiartspics') === 0 ? url : url;
+}
+
+const dataJson = JSON.stringify(videos).replace(/</g, '\\u003c');
+const catsJson = JSON.stringify(CATS).replace(/</g, '\\u003c');
+const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
+const PER_PAGE = 60;
+---
+
+<div class="vg-app" data-prefix={prefix}>
+  <div class="vg-intro">
+    <h1>{ui.title}</h1>
+    <p>{ui.subtitle}</p>
+  </div>
+  <div class="vg-subbar">
+    <div class="vg-search-shell">
+      <input type="search" id="vg-search" class="vg-search" placeholder={ui.searchPlaceholder} aria-label={ui.searchPlaceholder} />
+    </div>
+    <div class="vg-catshell">
+      <div class="vg-catbar" id="vg-catbar"></div>
+      <button type="button" class="vg-cat-toggle" id="vg-cat-toggle" aria-expanded="false" aria-controls="vg-catbar">
+        <span id="vg-cat-toggle-label">{isZh ? '更多分类 · 当前：全部' : 'More categories · All'}</span>
+        <svg class="vg-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="vg-countbar"><div class="vg-count" id="vg-count"></div></div>
+
+  <main class="vg-grid" id="vg-grid"></main>
+  <nav class="vg-pager" id="vg-pager"></nav>
+</div>
+
+<VideoModal />
+
+<script type="application/json" id="vg-data" set:html={dataJson} />
+<script type="application/json" id="vg-cats" set:html={catsJson} />
+<script type="application/json" id="vg-ui" set:html={uiJson} />
+<script is:inline>
+(function () {
+  const DATA = JSON.parse(document.getElementById('vg-data').textContent);
+  const CATS = JSON.parse(document.getElementById('vg-cats').textContent);
+  const UI = JSON.parse(document.getElementById('vg-ui').textContent);
+  const PER_PAGE = 60;
+  const catbar = document.getElementById('vg-catbar');
+  const grid = document.getElementById('vg-grid');
+  const countEl = document.getElementById('vg-count');
+  const pager = document.getElementById('vg-pager');
+  const searchEl = document.getElementById('vg-search');
+  let curCat = 'all', query = '', page = 1;
+
+  function esc(s){ return (s == null ? '' : String(s)).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+  function fmt(tpl, obj){ return tpl.replace(/\{(\w+)\}/g, (_, k) => obj[k] != null ? String(obj[k]) : ''); }
+  function textOf(v){ return ((v.title||'')+' '+(v.titleEn||'')+' '+(v.tags||[]).join(' ')+' '+(v.desc||'')).toLowerCase(); }
+  function matchKw(v, c){ const t = textOf(v); return c.kw.some(k => t.includes(k.toLowerCase())); }
+
+  function getList(){
+    let list = DATA.slice();
+    if (query) list = list.filter(v => textOf(v).includes(query));
+    if (curCat !== 'all') {
+      const c = CATS.find(x => x.key === curCat);
+      if (c) list = list.filter(v => matchKw(v, c));
+    }
+    return list;
+  }
+
+  function card(v, idx){
+    const title = v.title || v.titleEn || '';
+    const cover = v.cover || '';
+    const initial = esc((v.author || '?').charAt(0).toUpperCase());
+    const author = v.author ? esc(v.author) : 'Anonymous';
+    const payload = {
+      video: v.video, cover: v.cover, title: title, author: v.author,
+      authorUrl: v.authorUrl, sourceUrl: v.authorUrl, sourceLabel: UI.authorSource || 'View author'
+    };
+    return '<button type="button" class="vg-card" data-vid="' + esc(JSON.stringify(payload)) + '" aria-label="' + esc(UI.play + ': ' + title) + '">'
+      + '<span class="vg-play">▶</span>'
+      + '<div class="vg-ph" data-err="' + esc(UI.imgError) + '"><img loading="' + (idx < 10 ? 'eager' : 'lazy') + '" decoding="async" src="' + esc(cover) + '" alt="' + esc(title) + '" onload="this.classList.add(\'ok\');this.parentNode.classList.add(\'ok\')" onerror="this.parentNode.classList.add(\'err\');this.style.display=\'none\'"></div>'
+      + '<div class="vg-ov"><div class="vg-t">' + esc(title) + '</div>'
+      + '<div class="vg-meta"><span class="vg-av">' + initial + '</span><span class="vg-nm">@' + author + '</span></div></div></button>';
+  }
+
+  function pageWindow(cur, total){
+    const s = new Set([1, total, cur-2, cur-1, cur, cur+1, cur+2].filter(n => n >= 1 && n <= total));
+    const nums = [...s].sort((a,b) => a-b);
+    const out = []; let prev = 0;
+    for (const n of nums) { if (n - prev > 1) out.push('…'); out.push(n); prev = n; }
+    return out;
+  }
+
+  function render(){
+    const list = getList();
+    const totalPages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+    if (page > totalPages) page = totalPages;
+    const start = (page - 1) * PER_PAGE;
+    const slice = list.slice(start, start + PER_PAGE);
+    grid.innerHTML = list.length
+      ? slice.map(card).join('')
+      : '<div class="vg-empty">' + esc(UI.emptyTitle) + '<br><span>' + esc(UI.emptyHint) + '</span></div>';
+    grid.querySelectorAll('.vg-card').forEach(btn => {
+      btn.onclick = () => { try { window.openVideo(JSON.parse(btn.dataset.vid)); } catch(e) {} };
+    });
+    const cat = CATS.find(c => c.key === curCat);
+    countEl.textContent = fmt(UI.countTpl, { a: start+1, b: Math.min(start+PER_PAGE, list.length), n: list.length, label: cat ? cat.label : UI.allLabel || 'All', p: page, t: totalPages });
+    let h = '<a class="' + (page===1?'dis':'') + '" data-n="' + (page-1) + '">' + esc(UI.prev) + '</a>';
+    for (const n of pageWindow(page, totalPages)) {
+      h += n === '…' ? '<span class="gap pg">…</span>' : '<a class="' + (n===page?'cur':'') + '" data-n="' + n + '">' + n + '</a>';
+    }
+    h += '<a class="' + (page===totalPages?'dis':'') + '" data-n="' + (page+1) + '">' + esc(UI.next) + '</a>';
+    pager.innerHTML = h;
+    pager.querySelectorAll('a[data-n]').forEach(a => {
+      a.onclick = (e) => { e.preventDefault(); const n = Number(a.dataset.n); if (n<1||n>totalPages) return; page=n; render(); window.scrollTo(0,0); };
+    });
+  }
+
+  const catToggle = document.getElementById('vg-cat-toggle');
+  const toggleLabel = document.getElementById('vg-cat-toggle-label');
+  if (window.matchMedia('(max-width:620px)').matches) catbar.classList.add('collapsed');
+  function syncToggle(){
+    const expanded = catToggle.getAttribute('aria-expanded') === 'true';
+    const cur = CATS.find(c => c.key === curCat);
+    toggleLabel.textContent = expanded ? UI.lessCats : UI.moreCats + (cur ? cur.label : (UI.allLabel || 'All'));
+  }
+  catToggle.addEventListener('click', () => {
+    const expanded = catToggle.getAttribute('aria-expanded') === 'true';
+    catToggle.setAttribute('aria-expanded', String(!expanded));
+    catbar.classList.toggle('collapsed', expanded);
+    syncToggle();
+  });
+
+  CATS.forEach(c => {
+    const n = c.key === 'all' ? DATA.length : DATA.filter(v => matchKw(v, c)).length;
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'vg-chip' + (c.key === curCat ? ' on' : '');
+    el.dataset.c = c.key;
+    el.setAttribute('aria-label', c.label + ' (' + n + ')');
+    el.innerHTML = esc(c.label) + '<span class="vg-num">' + n + '</span>';
+    el.onclick = () => {
+      curCat = c.key; page = 1;
+      document.querySelectorAll('#vg-catbar .vg-chip').forEach(x => x.classList.toggle('on', x.dataset.c === curCat));
+      render(); syncToggle(); window.scrollTo(0, 0);
+    };
+    catbar.appendChild(el);
+  });
+
+  let searchTimer;
+  searchEl.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { query = searchEl.value.trim().toLowerCase(); page = 1; render(); }, 200);
+  });
+
+  render();
+})();
+</script>
+
+<style is:global>
+  .vg-app{
+    --vg-bg:var(--bg, #fff);--vg-surface:var(--bg-soft, #f6f5f7);--vg-text:var(--text, #1b1b1f);
+    --vg-muted:var(--text-muted, #8a8790);--vg-border:var(--border, #ece9ee);--vg-accent:var(--accent, #7b5cff);
+    background:var(--vg-bg);color:var(--vg-text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .vg-app *{box-sizing:border-box}
+  .vg-intro{max-width:1500px;margin:0 auto;padding:30px 20px 6px}
+  .vg-intro h1{font-size:26px;font-weight:750;margin:0 0 6px;letter-spacing:-.02em}
+  .vg-intro p{margin:0;color:var(--vg-muted);font-size:13px;line-height:1.6}
+  .vg-subbar{max-width:1500px;margin:0 auto;padding:16px 20px 8px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .vg-search-shell{flex:0 1 300px}
+  .vg-search{width:100%;padding:8px 14px;border:1px solid var(--vg-border);border-radius:999px;background:var(--vg-surface);color:var(--vg-text);font-family:inherit;font-size:13px;outline:none}
+  .vg-search:focus{border-color:var(--vg-accent)}
+  .vg-catshell{flex:1;min-width:0}
+  .vg-catbar{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+  .vg-cat-toggle{display:none}
+  .vg-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--vg-surface);color:var(--vg-text);font-family:inherit;font-size:13px;line-height:1.2;cursor:pointer;border:1px solid transparent;transition:.15s;white-space:nowrap}
+  .vg-chip:hover{border-color:var(--vg-accent)}
+  .vg-chip.on{background:var(--vg-text);color:var(--vg-bg)}
+  .vg-num{opacity:.55;font-size:11px;font-variant-numeric:tabular-nums}
+  .vg-countbar{max-width:1500px;margin:0 auto;padding:6px 20px 4px}
+  .vg-count{color:var(--vg-muted);font-size:12px}
+  .vg-grid{max-width:1500px;margin:0 auto;padding:8px 20px 40px;columns:5;column-gap:14px}
+  @media(max-width:1200px){.vg-grid{columns:4}}
+  @media(max-width:900px){.vg-grid{columns:3}}
+  @media(max-width:620px){
+    .vg-grid{columns:2}
+    .vg-intro,.vg-subbar,.vg-countbar{padding-left:14px;padding-right:14px}
+    .vg-subbar{display:block}
+    .vg-search-shell{margin-bottom:10px}
+    .vg-catbar.collapsed{max-height:31px;overflow:hidden}
+    .vg-cat-toggle{display:inline-flex;align-items:center;gap:5px;margin:8px 0 0;padding:2px 0;border:0;background:none;color:var(--vg-muted);font-family:inherit;font-size:12px;cursor:pointer}
+    .vg-cat-toggle .vg-chev{transition:transform .2s}
+    .vg-cat-toggle[aria-expanded="true"] .vg-chev{transform:rotate(180deg)}
+  }
+  .vg-card{display:block;break-inside:avoid;width:100%;margin:0 0 14px;padding:0;border-radius:var(--radius,14px);overflow:hidden;background:var(--vg-surface);position:relative;cursor:pointer;border:1px solid var(--vg-border);text-align:left;font-family:inherit;transition:transform .18s,box-shadow .18s}
+  .vg-card:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(30,20,60,.13)}
+  .vg-play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;font-size:18px;padding-left:3px;backdrop-filter:blur(3px);transition:.18s}
+  .vg-card:hover .vg-play{background:var(--vg-accent);transform:translate(-50%,-50%) scale(1.08)}
+  .vg-ph{position:relative;min-height:120px;background:linear-gradient(100deg,var(--vg-surface) 25%,var(--vg-bg) 45%,var(--vg-surface) 65%);background-size:200% 100%;animation:vg-shimmer 1.5s linear infinite}
+  .vg-ph.ok{animation:none;background:var(--vg-surface)}
+  .vg-ph.err::after{content:attr(data-err);position:absolute;inset:0;display:grid;place-items:center;color:var(--vg-muted);font-size:12px}
+  .vg-ph img{display:block;position:relative;width:100%;height:auto;min-height:80px;opacity:0;transition:opacity .28s ease}
+  .vg-ph img.ok{opacity:1}
+  @keyframes vg-shimmer{to{background-position-x:-200%}}
+  @media(prefers-reduced-motion:reduce){.vg-ph{animation:none}}
+  .vg-ov{position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.72) 100%);opacity:0;transition:.18s;display:flex;flex-direction:column;justify-content:flex-end;padding:14px;color:#fff}
+  .vg-card:hover .vg-ov{opacity:1}
+  .vg-t{font-size:13px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .vg-meta{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:11px;opacity:.9}
+  .vg-av{width:20px;height:20px;border-radius:50%;background:var(--vg-accent);display:grid;place-items:center;font-size:10px;flex-shrink:0;color:#fff}
+  .vg-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .vg-pager{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:20px 20px 60px}
+  .vg-pager a,.vg-pager .pg{min-width:36px;height:36px;padding:0 10px;display:grid;place-items:center;border-radius:9px;border:1px solid var(--vg-border);background:var(--vg-bg);color:var(--vg-text);font-size:13px;text-decoration:none;cursor:pointer;user-select:none}
+  .vg-pager a:hover{background:var(--vg-surface)}
+  .vg-pager .cur{background:var(--vg-accent);color:#fff;border-color:var(--vg-accent);cursor:default}
+  .vg-pager .dis{opacity:.45;pointer-events:none}
+  .vg-pager .gap{border:none;background:none;color:var(--vg-muted);min-width:auto;cursor:default}
+  .vg-empty{column-span:all;text-align:center;padding:90px 20px;color:var(--vg-text);font-size:16px;line-height:2}
+  .vg-empty span{color:var(--vg-muted);font-size:13px}
+</style>
