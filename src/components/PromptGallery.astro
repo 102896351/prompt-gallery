@@ -1,7 +1,6 @@
 ---
 import { prompts } from '../data/prompts';
 import videoData from '../data/videos.json';
-import VideoModal from './VideoModal.astro';
 
 interface Props {
   locale: 'en' | 'zh';
@@ -183,11 +182,10 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
     {firstPage.map((p, i) => (
       <a
         class="gl-card"
-        href={p.kind === 'video' ? `${prefix}/videos/` : `${prefix}/prompt/${p.slug}/`}
+        href={p.kind === 'video' ? `${prefix}/video/${p.slug}/` : `${prefix}/prompt/${p.slug}/`}
         target="_blank"
         rel="noopener"
         data-kind={p.kind}
-        data-vid={p.kind === 'video' ? JSON.stringify({ video: p.video, cover: p.img, title: p.title, author: p.author, authorUrl: p.sourceUrl, sourceUrl: p.sourceUrl, sourceLabel: ui.authorSource }) : undefined}
       >
         {p.kind === 'video' && <span class="gl-play" aria-hidden="true">▶</span>}
         <span class="gl-badge">{p.badge}</span>
@@ -215,8 +213,6 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
   </main>
   <nav class="gl-pager" id="gl-pager"></nav>
 </div>
-
-<VideoModal />
 
 <script type="application/json" id="gl-data" set:html={dataJson} />
 <script type="application/json" id="gl-cats" set:html={catsJson} />
@@ -287,24 +283,14 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
     const author = p.author ? esc(p.author) : 'Anonymous';
     const src = '<span class="gl-src">' + (p.sourceUrl ? esc(UI.authorSource) + ' ↗' : 'aiartspell.art') + '</span>';
     const isVideo = p.kind === 'video';
-    const href = isVideo ? (PREFIX + '/videos/') : (PREFIX + '/prompt/' + p.slug + '/');
-    const payload = isVideo ? { video: p.video, cover: p.img, title: p.title, author: p.author, authorUrl: p.sourceUrl, sourceUrl: p.sourceUrl, sourceLabel: UI.authorSource } : null;
+    const href = isVideo ? (PREFIX + '/video/' + p.slug + '/') : (PREFIX + '/prompt/' + p.slug + '/');
     const play = isVideo ? '<span class="gl-play" aria-hidden="true">▶</span>' : '';
-    const vidAttr = isVideo ? ' data-vid="' + esc(JSON.stringify(payload)) + '"' : '';
-    return '<a class="gl-card" href="' + esc(href) + '" target="_blank" rel="noopener" data-kind="' + (isVideo?'video':'image') + '"' + vidAttr + '>'
+    return '<a class="gl-card" href="' + esc(href) + '" target="_blank" rel="noopener" data-kind="' + (isVideo?'video':'image') + '">'
       + play
       + '<span class="gl-badge">' + esc(p.badge) + '</span>'
       + '<div class="gl-ph" data-err="' + esc(UI.imgError) + '"><img loading="' + loading + '" decoding="async"' + priority + ' src="' + esc(img) + '" data-orig="' + esc(p.img) + '" alt="' + esc(title) + '" onload="this.classList.add(\'ok\');this.parentNode.classList.add(\'ok\')" onerror="var i=this;if(i.dataset.orig&&i.src!==i.dataset.orig){i.onerror=null;i.src=i.dataset.orig}else{i.parentNode.classList.add(\'err\');i.style.display=\'none\'}"></div>'
       + '<div class="gl-ov"><div class="gl-t">' + esc(title) + '</div>'
       + '<div class="gl-meta"><div class="gl-who"><span class="gl-av">' + initial + '</span><span class="gl-nm">@' + author + '</span></div>' + src + '</div></div></a>';
-  }
-  function bindVideoCards(){
-    grid.querySelectorAll('a[data-kind="video"][data-vid]').forEach(function(a){
-      a.addEventListener('click', function(e){
-        e.preventDefault();
-        try { window.openVideo(JSON.parse(a.dataset.vid)); } catch(err) {}
-      });
-    });
   }
   function pageWindow(cur, total){
     const s = new Set([1, total, cur-2, cur-1, cur, cur+1, cur+2].filter(n => n >= 1 && n <= total));
@@ -323,7 +309,6 @@ const uiJson = JSON.stringify(ui).replace(/</g, '\\u003c');
     grid.innerHTML = list.length
       ? slice.map((p, i) => card(p, i)).join('')
       : '<div class="gl-empty">' + esc(UI.emptyTitle) + '<br><span>' + esc(UI.emptyHint) + '</span></div>';
-    bindVideoCards();
     const label = curCat === 'all' ? UI.allLabel : CATS.find(c => c.key === curCat).label;
     const sortLabel = (CATS.find(c => c.key === curCat) ? SORTS.find(s => s.key === curSort) : SORTS[0]).label;
     countEl.textContent = fmt(UI.countTpl, {
