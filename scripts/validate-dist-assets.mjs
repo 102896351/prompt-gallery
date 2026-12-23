@@ -3,8 +3,14 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const parsedArgs = {};
+const ignoreFiles = [];
 for (let i = 2; i < process.argv.length; i += 1) {
   const key = process.argv[i].replace(/^--/, '');
+  if (key === 'ignore-from') {
+    const val = process.argv[i + 1];
+    if (val && !val.startsWith('--')) { ignoreFiles.push(val); i += 1; }
+    continue;
+  }
   parsedArgs[key] = process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[++i] : true;
 }
 const args = parsedArgs;
@@ -33,9 +39,16 @@ for (const file of htmlFiles) {
     if (match[1].includes('..') || match[1].includes('\\')) invalidR2.push({ file, url: match[0] });
   }
 }
-console.log(`[dist] html=${htmlFiles.length} r2Refs=${r2Count} legacyUnique=${oldUrls.size} invalidR2=${invalidR2.length}`);
-if (oldUrls.size > allowedLegacy) {
-  console.error(`[dist] unique legacy image URLs ${oldUrls.size} exceed allowed baseline ${allowedLegacy}`);
+// 有意保持外链播放的数据文件（如 videos.json 的视频封面/mp4）不计入遗留图片基线
+const ignoredUrls = new Set();
+for (const f of ignoreFiles) {
+  const text = await readFile(f, 'utf8');
+  for (const match of text.matchAll(/https:\/\/img1\.aiart\.pics\/[^"'<\s]+/g)) ignoredUrls.add(match[0]);
+}
+const effectiveUrls = new Set([...oldUrls].filter((u) => !ignoredUrls.has(u)));
+console.log(`[dist] html=${htmlFiles.length} r2Refs=${r2Count} legacyUnique=${oldUrls.size} ignoredLegacy=${ignoredUrls.size} effectiveLegacy=${effectiveUrls.size} invalidR2=${invalidR2.length}`);
+if (effectiveUrls.size > allowedLegacy) {
+  console.error(`[dist] unique legacy image URLs ${effectiveUrls.size} exceed allowed baseline ${allowedLegacy}`);
   process.exitCode = 2;
 }
 if (invalidR2.length) {

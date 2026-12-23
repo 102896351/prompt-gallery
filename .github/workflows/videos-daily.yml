@@ -54,7 +54,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/data/videos.json
           git commit -m "chore: sync AI videos (total ${{ steps.check.outputs.total }})"
-          git push origin HEAD:main
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push origin HEAD:main
 
       - name: Trigger deployment
         if: steps.check.outputs.changed == 'true'

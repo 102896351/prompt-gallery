@@ -142,6 +142,12 @@ async function main() {
     await new Promise((r) => setTimeout(r, 120));
   }
 
+  // 无新增时不重写文件，避免仅 updatedAt 变化造成每日假 diff
+  if (!collected.length && !full) {
+    console.log(`[videos] mode=incremental added=0 total=${existing.length} apiTotal=${total} (no new videos, no write)`);
+    return;
+  }
+
   // 补全本次新增条目的提示词（详情 API）
   if (collected.length) {
     console.log(`[videos] enriching prompts for ${collected.length} new videos`);
